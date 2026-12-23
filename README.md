@@ -98,7 +98,9 @@ are evaluated on the GPU only.
 - **Metrics.** Recall@10, complete-set rate, recall on the decile of queries with
   the largest residual norm, candidate count, latency and peak GPU memory.
 - **Timing.** GPU work is synchronized around each timed pass. Latency is the
-  median over timed passes.
+  median over timed passes on a subset of the test queries, using the full
+  candidate-gathering path. Recall and candidate counts are computed in a
+  separate untimed pass.
 
 All settings are in
 [`experiments/configs/exp00_baseline.yaml`](experiments/configs/exp00_baseline.yaml).
