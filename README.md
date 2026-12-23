@@ -20,7 +20,7 @@ $U_r \in \mathbb{R}^{d \times r}$, the inner product decomposes as
 
 $$
 \langle q, x_i \rangle
-  = \langle q_c, c_i \rangle + \eta_q\,\rho_i \cos\theta_\perp(q, x_i),
+  = \langle q_c, c_i \rangle + \eta_q \rho_i \cos\theta_\perp(q, x_i),
 $$
 
 where $q_c = U_r^\top q$ and $c_i = U_r^\top x_i$ are subspace coordinates, and
@@ -40,7 +40,7 @@ Existing pruning rules treat the unknown residual term in one of two ways:
 CSRP scales the residual bound by a calibrated multiplier $\lambda \in [0, 1]$:
 
 $$
-U_i^{(\lambda)}(q) = \langle q_c, c_i \rangle + \lambda\,\eta_q\,\rho_i .
+U_i^{(\lambda)}(q) = \langle q_c, c_i \rangle + \lambda \eta_q \rho_i .
 $$
 
 A candidate is retained when $U_i^{(\lambda)}(q)$ reaches a lower bound on the
