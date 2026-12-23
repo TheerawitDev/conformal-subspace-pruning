@@ -94,7 +94,8 @@ are evaluated on the GPU only.
 - **Index.** The PCA basis has rank 64 and is fitted on database vectors only.
 - **Workloads.** Unfiltered GPU search uses batch sizes 1, 8 and 32. Filtered
   search uses random range predicates with selectivities 0.10 and 0.02 at batch
-  size 8. A smaller CPU comparison uses three seeds.
+  size 8. A smaller CPU comparison uses three seeds and reuses the index and
+  candidate budgets fitted on the GPU.
 - **Metrics.** Recall@10, complete-set rate, recall on the decile of queries with
   the largest residual norm, candidate count, latency and peak GPU memory.
 - **Timing.** GPU work is synchronized around each timed pass. Latency is the
