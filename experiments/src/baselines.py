@@ -138,21 +138,27 @@ def _gather_refine_fixed_L(
     valid_mask: torch.Tensor | None,
     l_cand: int,
     top_k: int,
+    fast_accuracy_only: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Gather top-L candidates per query and compute exact float32 inner products in memory-safe tiles."""
     bsz, n_db = stage1_scores.shape
     l_eff = min(max(l_cand, top_k), n_db)
-    cand_vals, cand_idx = torch.topk(stage1_scores, k=l_eff, dim=1, largest=True, sorted=False)
+    _, cand_idx = torch.topk(stage1_scores, k=l_eff, dim=1, largest=True, sorted=False)
 
-    # Tile over L dimension if B * L_eff exceeds MAX_GATHER_PAIRS
-    l_tile = max(top_k, min(l_eff, max(64, MAX_GATHER_PAIRS // max(1, bsz))))
-    exact_scores = torch.empty((bsz, l_eff), device=x32.device, dtype=torch.float32)
-    q_unsq = q_batch.unsqueeze(2)  # [B, d, 1]
+    if fast_accuracy_only and (bsz * l_eff > n_db // 2):
+        # Untimed metric-evaluation shortcut: algebraically identical exact scores over cand_idx
+        full_scores = q_batch @ x32.T
+        exact_scores = torch.gather(full_scores, 1, cand_idx)
+    else:
+        max_pairs = 8192 if x32.device.type == "cpu" else MAX_GATHER_PAIRS
+        l_tile = max(top_k, min(l_eff, max(64, max_pairs // max(1, bsz))))
+        exact_scores = torch.empty((bsz, l_eff), device=x32.device, dtype=torch.float32)
+        q_unsq = q_batch.unsqueeze(2)  # [B, d, 1]
 
-    for c0 in range(0, l_eff, l_tile):
-        c1 = min(l_eff, c0 + l_tile)
-        gathered_x = x32[cand_idx[:, c0:c1]]  # [B, c1-c0, d]
-        exact_scores[:, c0:c1] = torch.bmm(gathered_x, q_unsq).squeeze(2)
+        for c0 in range(0, l_eff, l_tile):
+            c1 = min(l_eff, c0 + l_tile)
+            gathered_x = x32[cand_idx[:, c0:c1]]  # [B, c1-c0, d]
+            exact_scores[:, c0:c1] = torch.bmm(gathered_x, q_unsq).squeeze(2)
 
     if valid_mask is not None:
         cand_valid = torch.gather(valid_mask, 1, cand_idx)
@@ -247,9 +253,12 @@ def run_int8_refine_batch(
     valid_mask: torch.Tensor | None,
     l_cand: int,
     top_k: int,
+    fast_accuracy_only: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     scores = _int8_stage1_scores(i8_art, q_batch, valid_mask)
-    return _gather_refine_fixed_L(x32, q_batch, scores, valid_mask, l_cand=l_cand, top_k=top_k)
+    return _gather_refine_fixed_L(
+        x32, q_batch, scores, valid_mask, l_cand=l_cand, top_k=top_k, fast_accuracy_only=fast_accuracy_only
+    )
 
 
 def run_subspace_fixed_L_batch(
@@ -259,6 +268,7 @@ def run_subspace_fixed_L_batch(
     valid_mask: torch.Tensor | None,
     l_cand: int,
     top_k: int,
+    fast_accuracy_only: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     if q_batch.device.type == "cuda":
         qc16 = (q_batch @ sub_art.u_r).to(torch.float16)
@@ -271,7 +281,9 @@ def run_subspace_fixed_L_batch(
         neg = FP32_NEG_INF
     if valid_mask is not None:
         s_sub.masked_fill_(~valid_mask, neg)
-    return _gather_refine_fixed_L(x32, q_batch, s_sub, valid_mask, l_cand=l_cand, top_k=top_k)
+    return _gather_refine_fixed_L(
+        x32, q_batch, s_sub, valid_mask, l_cand=l_cand, top_k=top_k, fast_accuracy_only=fast_accuracy_only
+    )
 
 
 def run_cs_exact_batch(
@@ -282,6 +294,7 @@ def run_cs_exact_batch(
     top_k: int,
     k0_seeds: int,
     workspace_scores: torch.Tensor | None = None,
+    fast_accuracy_only: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Deterministic Cauchy-Schwarz Dual-Space Exact Pruning (lambda = 1.0) with fused adaptive bmm."""
     del workspace_scores
@@ -326,13 +339,18 @@ def run_cs_exact_batch(
     l_batch = int(cand_counts.max().item())
     l_batch = max(top_k, min(l_batch, n_db))
 
+    if fast_accuracy_only and (bsz * l_batch > n_db // 2):
+        full_scores = (q_batch @ x32.T).masked_fill_(~keep_mask, FP32_NEG_INF)
+        _, pred_idx = torch.topk(full_scores, k=top_k, dim=1, largest=True, sorted=True)
+        return pred_idx, cand_counts
+
     # Extract exact surviving candidates per query via masked top-l_batch and fused tiled bmm
     ub_keep = torch.where(keep_mask, ub, torch.full_like(ub, FP32_NEG_INF))
-    # Guarantee seed_idx remain selectable even if their ub sat right on boundary
     ub_keep.scatter_(1, seed_idx, torch.maximum(torch.gather(ub_keep, 1, seed_idx), tau_k.unsqueeze(1)))
     _, cand_idx = torch.topk(ub_keep, k=l_batch, dim=1, largest=True, sorted=False)
 
-    l_tile = max(top_k, min(l_batch, max(64, MAX_GATHER_PAIRS // max(1, bsz))))
+    max_pairs = 8192 if x32.device.type == "cpu" else MAX_GATHER_PAIRS
+    l_tile = max(top_k, min(l_batch, max(64, max_pairs // max(1, bsz))))
     exact_scores = torch.empty((bsz, l_batch), device=x32.device, dtype=torch.float32)
     q_unsq = q_batch.unsqueeze(2)
     for c0 in range(0, l_batch, l_tile):

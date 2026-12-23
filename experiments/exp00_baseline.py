@@ -221,10 +221,12 @@ def evaluate_setting(
     max_b = max(batch_sizes)
     ws_scores = torch.empty((max_b, n_db), device=dev, dtype=torch.float32)
 
-    methods: list[tuple[str, int, Any, dict[str, Any]]] = [
+    # Each entry: (name, aux_bytes, timed_fn, fast_acc_fn, extra_meta)
+    methods: list[tuple[str, int, Any, Any, dict[str, Any]]] = [
         (
             "Exact-FP32",
             0,
+            lambda qb, vm: run_exact_fp32_batch(x32_dev, qb, vm, top_k=top_k),
             lambda qb, vm: run_exact_fp32_batch(x32_dev, qb, vm, top_k=top_k),
             {"tuned_L": n_db, "cal_recall": 1.0},
         ),
@@ -236,13 +238,17 @@ def evaluate_setting(
                     "Exact-FP16",
                     int(x16_dev.numel() * 2),
                     lambda qb, vm: run_exact_fp16_batch(x16_dev, qb, vm, top_k=top_k),
+                    lambda qb, vm: run_exact_fp16_batch(x16_dev, qb, vm, top_k=top_k),
                     {"tuned_L": n_db, "cal_recall": 1.0},
                 ),
                 (
                     "INT8-TC-Refine@0.99",
                     i8_art.aux_bytes,
                     lambda qb, vm, lv=tuned_L["INT8-TC-Refine@0.99"][0]: run_int8_refine_batch(
-                        x32_dev, i8_art, qb, vm, l_cand=lv, top_k=top_k
+                        x32_dev, i8_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=False
+                    ),
+                    lambda qb, vm, lv=tuned_L["INT8-TC-Refine@0.99"][0]: run_int8_refine_batch(
+                        x32_dev, i8_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=True
                     ),
                     {
                         "tuned_L": tuned_L["INT8-TC-Refine@0.99"][0],
@@ -256,7 +262,10 @@ def evaluate_setting(
             "CS-Exact",
             pca_art.aux_bytes,
             lambda qb, vm: run_cs_exact_batch(
-                x32_dev, pca_art, qb, vm, top_k=top_k, k0_seeds=k0_seeds, workspace_scores=ws_scores
+                x32_dev, pca_art, qb, vm, top_k=top_k, k0_seeds=k0_seeds, workspace_scores=ws_scores, fast_accuracy_only=False
+            ),
+            lambda qb, vm: run_cs_exact_batch(
+                x32_dev, pca_art, qb, vm, top_k=top_k, k0_seeds=k0_seeds, workspace_scores=ws_scores, fast_accuracy_only=True
             ),
             {"tuned_L": -1, "cal_recall": 1.0},
         )
@@ -271,7 +280,10 @@ def evaluate_setting(
                 p_name,
                 int(pca_art.u_r.numel() * 4 + pca_art.c16.numel() * 2),
                 lambda qb, vm, lv=tuned_L[p_name][0]: run_subspace_fixed_L_batch(
-                    x32_dev, pca_art, qb, vm, l_cand=lv, top_k=top_k
+                    x32_dev, pca_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=False
+                ),
+                lambda qb, vm, lv=tuned_L[p_name][0]: run_subspace_fixed_L_batch(
+                    x32_dev, pca_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=True
                 ),
                 {"tuned_L": tuned_L[p_name][0], "cal_recall": round(tuned_L[p_name][1], 6)},
             )
@@ -281,7 +293,10 @@ def evaluate_setting(
                 r_name,
                 int(rp_art.u_r.numel() * 4 + rp_art.c16.numel() * 2),
                 lambda qb, vm, lv=tuned_L[r_name][0]: run_subspace_fixed_L_batch(
-                    x32_dev, rp_art, qb, vm, l_cand=lv, top_k=top_k
+                    x32_dev, rp_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=False
+                ),
+                lambda qb, vm, lv=tuned_L[r_name][0]: run_subspace_fixed_L_batch(
+                    x32_dev, rp_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=True
                 ),
                 {"tuned_L": tuned_L[r_name][0], "cal_recall": round(tuned_L[r_name][1], 6)},
             )
@@ -291,10 +306,10 @@ def evaluate_setting(
     warmup = int(cfg["timing"]["warmup_iters"]) if device_str == "cuda" else 1
     timed_full = int(cfg["timing"]["timed_iters_gpu"]) if device_str == "cuda" else int(cfg["timing"]["timed_iters_cpu"])
 
-    for m_name, aux_bytes, fn, extra in methods:
+    for m_name, aux_bytes, fn_timed, fn_acc, extra in methods:
         # Step A: Evaluate exact accuracy & candidate statistics over ALL N_test queries once (at max_b)
         pred_full, cnt_full, _, _ = execute_query_stream(
-            fn,
+            fn_acc,
             q_test_dev,
             batch_size=max_b,
             top_k=top_k,
@@ -312,17 +327,17 @@ def evaluate_setting(
             m_name, n_db=n_db, dim=dim, rank_r=rank_r, mean_cands=eval_m.mean_candidates, selectivity=selectivity
         )
 
-        # Step B: Measure steady-state wall-clock latency & peak memory at each requested batch size B
+        # Step B: Measure real Stage-2 gather wall-clock latency & peak memory at each requested batch size B
         for bsz in batch_sizes:
             if device_str == "cuda":
-                n_time_q = 128 if bsz == 1 else min(256, q_test_dev.shape[0])
+                n_time_q = 64 if (bsz == 1 and eval_m.mean_candidates > 8192) else (128 if bsz == 1 else min(256, q_test_dev.shape[0]))
                 t_iters = max(3, timed_full // 2) if bsz == 1 else timed_full
             else:
-                n_time_q = 16 if bsz == 1 else min(64, q_test_dev.shape[0])
+                n_time_q = 8 if (bsz == 1 and eval_m.mean_candidates > 8192) else (16 if bsz == 1 else min(32, q_test_dev.shape[0]))
                 t_iters = 2
 
             _, _, ms_per_q, peak_mb = execute_query_stream(
-                fn,
+                fn_timed,
                 q_test_dev[:n_time_q],
                 batch_size=bsz,
                 top_k=top_k,
