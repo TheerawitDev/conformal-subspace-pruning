@@ -1,0 +1,7 @@
+# Install PyTorch 2.6.0 with CUDA 12.4 first; see README.md.
+torch==2.6.0
+numpy==1.26.3
+scipy==1.16.2
+pyarrow==20.0.0
+PyYAML==6.0.3
+pytest==7.4.4

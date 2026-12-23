@@ -1,0 +1,200 @@
+# Conformal Subspace-Residual Pruning for Top-k Maximum Inner Product Search
+
+Research code for a study of calibrated candidate pruning in exact-scan and
+predicate-filtered maximum inner product search (MIPS) on a single GPU.
+
+> **Status (December 2026): work in progress.** The baseline suite and its tests
+> are implemented. The proposed method (CSRP) is not implemented yet, and no
+> benchmark results have been released. Statements about CSRP below describe the
+> design and the hypotheses under test, not findings.
+
+## Problem
+
+A flat top-k scan reads every database vector for each query batch, so at small
+batch sizes its latency is governed largely by memory bandwidth. A two-stage
+search reduces this traffic: score all vectors in a rank-r subspace, then
+compute exact inner products for the surviving candidates only.
+
+For a database vector $x_i$, a query $q$ and an orthonormal basis
+$U_r \in \mathbb{R}^{d \times r}$, the inner product decomposes as
+
+$$
+\langle q, x_i \rangle
+  = \langle q_c, c_i \rangle + \eta_q\,\rho_i \cos\theta_\perp(q, x_i),
+$$
+
+where $q_c = U_r^\top q$ and $c_i = U_r^\top x_i$ are subspace coordinates, and
+$\eta_q$ and $\rho_i$ are the norms of the components of $q$ and $x_i$ orthogonal
+to the subspace.
+
+Existing pruning rules treat the unknown residual term in one of two ways:
+
+- **Ignore it.** Ranking by $\langle q_c, c_i \rangle$ with a fixed candidate
+  budget is cheap, but every query receives the same budget regardless of how
+  much of its energy lies outside the subspace.
+- **Bound it.** Cauchy–Schwarz gives $\cos\theta_\perp \le 1$, which preserves
+  exactness but can be loose in high dimensions and may prune few candidates.
+
+## Proposed approach
+
+CSRP scales the residual bound by a calibrated multiplier $\lambda \in [0, 1]$:
+
+$$
+U_i^{(\lambda)}(q) = \langle q_c, c_i \rangle + \lambda\,\eta_q\,\rho_i .
+$$
+
+A candidate is retained when $U_i^{(\lambda)}(q)$ reaches a lower bound on the
+k-th best score, obtained by scoring a small seed set exactly. The candidate
+count therefore varies by query. In exact arithmetic, the loss
+$1 - \mathrm{Recall@}k$ is non-increasing in $\lambda$ and equals zero at
+$\lambda = 1$, so $\lambda$ can be selected by Conformal Risk Control [1] to
+target $\mathbb{E}[\mathrm{Recall@}k] \ge 1 - \alpha$.
+
+**Scope of the guarantee.** It is marginal over queries and requires calibration
+and test queries to be exchangeable. It does not bound recall for an individual
+query, and it need not hold after a shift in the query distribution, the filter
+distribution or the database.
+
+### Research questions
+
+1. At equal target recall, does a per-query candidate set reduce latency relative
+   to a fixed budget tuned on the same calibration queries?
+2. How do the two approaches differ on queries with large residual norm $\eta_q$?
+3. At which batch sizes, filter selectivities and spectral profiles does
+   two-stage pruning stop being faster than a half-precision or INT8 scan?
+
+## Baselines
+
+| Method | First stage | Second stage | Candidate budget |
+| --- | --- | --- | --- |
+| `Exact-FP32` | Full FP32 scan | None | All vectors |
+| `Exact-FP16` | Full FP16 scan | None | All vectors |
+| `INT8-TC-Refine` | Full INT8 scan | FP32 re-ranking | Tuned on calibration queries |
+| `CS-Exact` | Rank-r scan with Cauchy–Schwarz bound | FP32 re-ranking | Per query |
+| `PCA-TopL` | Rank-r PCA scan | FP32 re-ranking | Tuned on calibration queries |
+| `RP-TopL` | Rank-r random projection scan | FP32 re-ranking | Tuned on calibration queries |
+
+`PCA-TopL` and `RP-TopL` are tuned separately for mean Recall@10 targets of 0.95
+and 0.99. `INT8-TC-Refine` is tuned for 0.99. `Exact-FP16` and `INT8-TC-Refine`
+are evaluated on the GPU only.
+
+## Experimental protocol
+
+| Dataset | Source | Dimension | Database size |
+| --- | --- | ---: | ---: |
+| DBpedia, OpenAI text-embedding-3-large | [Qdrant][dbpedia] | 1536 | 100,000 |
+| arXiv titles, Instructor-XL | [Qdrant][arxiv] | 768 | 190,000 |
+| CLIP ViT-L/14 embeddings | [mitermix][clip] | 768 | 180,000 |
+| Synthetic anisotropic, variable norm | Generated locally | 1024 | 200,000 |
+
+- **Splits.** Each of five seeds (42–46) draws a disjoint database, 1,024
+  calibration queries and 1,024 test queries from a pool with exact duplicates
+  removed. Queries are held-out corpus vectors, not separately collected user
+  queries.
+- **Index.** The PCA basis has rank 64 and is fitted on database vectors only.
+- **Workloads.** Unfiltered GPU search uses batch sizes 1, 8 and 32. Filtered
+  search uses random range predicates with selectivities 0.10 and 0.02 at batch
+  size 8. A smaller CPU comparison uses three seeds.
+- **Metrics.** Recall@10, complete-set rate, recall on the decile of queries with
+  the largest residual norm, candidate count, latency and peak GPU memory.
+- **Timing.** GPU work is synchronized around each timed pass. Latency is the
+  median over timed passes.
+
+All settings are in
+[`experiments/configs/exp00_baseline.yaml`](experiments/configs/exp00_baseline.yaml).
+
+## Reproducing the baselines
+
+**Requirements.** An NVIDIA GPU with CUDA support. Development uses Windows 11,
+Python 3.13, PyTorch 2.6.0 (CUDA 12.4) and an RTX 4070 Laptop GPU with 8 GB of
+memory. The dataset downloader calls `curl.exe`, so downloading currently
+requires Windows.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+pip install -r requirements.txt
+```
+
+Run the tests from the repository root:
+
+```powershell
+python -m pytest experiments/tests -q
+```
+
+Run the full baseline suite:
+
+```powershell
+python experiments/exp00_baseline.py
+```
+
+Add `--skip-cpu` to omit the CPU comparison. The first run downloads the
+embedding shards and caches processed arrays in `experiments/.data_cache/`;
+the cache occupies about 2.6 GB. Per-seed records, aggregates, configuration
+hashes and environment details are written to `results/raw/`.
+
+## Repository structure
+
+```text
+experiments/
+  configs/            Experiment settings
+  src/                Dataset loading, baselines and metrics
+  tests/              Split, exactness and statistics tests
+  exp00_baseline.py   Baseline benchmark
+manuscript/           Bibliography
+papers_ref/notes/     Reading notes on related work
+results/              Generated logs, tables and figures
+scripts/              Statistics, reporting and prose-checking utilities
+```
+
+The table and figure builders in `scripts/` are placeholders until benchmark
+logs are available.
+
+## Roadmap
+
+- [x] Dataset pipeline with disjoint splits
+- [x] Baseline implementations and unit tests
+- [ ] Baseline benchmark results
+- [ ] CSRP implementation and calibration
+- [ ] Component ablations
+- [ ] Distribution-shift and failure analysis
+
+## Related work
+
+CSRP combines existing ideas, and the study is positioned accordingly. Conformal
+Risk Control [1] supplies the calibration procedure. Loki [2] uses PCA scores to
+select a fixed number of keys for attention. RaBitQ [3] provides probabilistic
+error bounds for quantized distance estimates. Anisotropic vector quantization
+[4] adapts quantization to MIPS. Loh and Lee [5] study per-query recall guarantees
+in dynamic vector databases.
+
+1. A. N. Angelopoulos, S. Bates, A. Fisch, L. Lei, and T. Schuster.
+   [Conformal Risk Control](https://arxiv.org/abs/2208.02814). ICLR, 2024.
+2. P. Singhania, S. Singh, S. He, S. Feizi, and A. Bhatele.
+   [Loki: Low-rank Keys for Efficient Sparse Attention](https://arxiv.org/abs/2406.02542).
+   NeurIPS, 2024.
+3. J. Gao and C. Long.
+   [RaBitQ: Quantizing High-Dimensional Vectors with a Theoretical Error Bound for Approximate Nearest Neighbor Search](https://arxiv.org/abs/2405.12497).
+   SIGMOD, 2024.
+4. R. Guo, P. Sun, E. Lindgren, Q. Geng, D. Simcha, F. Chern, and S. Kumar.
+   [Accelerating Large-Scale Inference with Anisotropic Vector Quantization](https://arxiv.org/abs/1908.10396).
+   ICML, 2020.
+5. W.-K. Loh and S. Lee.
+   [Per-Query Recall Guarantees for Approximate Nearest Neighbor Search in Dynamic Vector Databases](https://arxiv.org/abs/2611.07579).
+   arXiv:2611.07579, 2026.
+
+## AI assistance
+
+AI coding assistants were used in developing the code and documentation in this
+repository.
+
+## Citation and license
+
+Citation metadata is provided in [`CITATION.cff`](CITATION.cff). A license has
+not been selected yet. The datasets are not redistributed here and remain subject
+to the terms of their original sources.
+
+[dbpedia]: https://huggingface.co/datasets/Qdrant/dbpedia-entities-openai3-text-embedding-3-large-1536-1M
+[arxiv]: https://huggingface.co/datasets/Qdrant/arxiv-titles-instructorxl-embeddings
+[clip]: https://huggingface.co/datasets/mitermix/mj5-clip-l-14-oai-embeddings

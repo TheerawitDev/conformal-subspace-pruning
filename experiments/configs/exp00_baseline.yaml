@@ -1,0 +1,65 @@
+experiment_id: exp00_baseline
+description: >-
+  Competitive baseline evaluation for unfiltered and predicate-filtered Top-k
+  Maximum Inner Product Search across 3 real-world foundation-model embedding
+  corpora (OpenAI-3-Large 1536d, Instructor-XL 768d, CLIP-ViT-L/14 768d) and
+  1 controlled variable-norm anisotropic MIPS benchmark (1024d).
+
+seeds: [42, 43, 44, 45, 46]
+top_k: 10
+subspace_rank: 64
+seed_candidates_k0: 32
+pca_fit_max_samples: 32768
+n_cal_queries: 1024
+n_test_queries: 1024
+batch_sizes: [1, 8, 32]
+filter_selectivities: [1.0, 0.10, 0.02]
+target_recalls: [0.95, 0.99]
+candidate_L_grid: [10, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152]
+
+timing:
+  warmup_iters: 3
+  timed_iters_gpu: 10
+  timed_iters_cpu: 3
+
+datasets:
+  dbpedia_openai_1536d:
+    kind: hf_parquet
+    repo: Qdrant/dbpedia-entities-openai3-text-embedding-3-large-1536-1M
+    shards:
+      - data/train-00000-of-00026.parquet
+      - data/train-00001-of-00026.parquet
+      - data/train-00002-of-00026.parquet
+    column: text-embedding-3-large-1536-embedding
+    dim: 1536
+    n_db: 100000
+
+  arxiv_instructorxl_768d:
+    kind: hf_parquet
+    repo: Qdrant/arxiv-titles-instructorxl-embeddings
+    shards:
+      - data/part-00-arxiv-titles-instructorxl.parquet
+      - data/part-01-arxiv-titles-instructorxl.parquet
+      - data/part-02-arxiv-titles-instructorxl.parquet
+      - data/part-03-arxiv-titles-instructorxl.parquet
+    column: vector
+    dim: 768
+    n_db: 190000
+
+  clip_vitl14_768d:
+    kind: hf_npy
+    repo: mitermix/mj5-clip-l-14-oai-embeddings
+    shards:
+      - 1.npy
+      - 10.npy
+    dim: 768
+    n_db: 180000
+
+  synth_aniso_1024d:
+    kind: synthetic_anisotropic_mips
+    dim: 1024
+    n_db: 200000
+    n_clusters: 128
+    spectral_decay_beta: 0.85
+    lognorm_sigma: 0.35
+    master_seed: 20261223

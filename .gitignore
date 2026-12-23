@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Downloaded and generated embedding arrays
+experiments/.data_cache/
+
+# Third-party papers (linked from README.md instead)
+papers_ref/**/*.pdf
+
+# Local working notes
+GEMINI.md
+manuscript/style_calibration.md
+manuscript/reviewer2_audit.md
+
+# Credentials and editor files
+.env
+.env.*
+.vscode/
+.idea/

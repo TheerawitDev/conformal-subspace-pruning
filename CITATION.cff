@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it using the metadata below."
+type: software
+title: "Conformal Subspace-Residual Pruning for Top-k Maximum Inner Product Search"
+authors:
+  - given-names: Theerawit
+    family-names: Waithayawan
+keywords:
+  - maximum inner product search
+  - vector search
+  - conformal risk control
+  - GPU computing
