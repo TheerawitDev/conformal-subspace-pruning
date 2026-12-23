@@ -174,7 +174,8 @@ def evaluate_setting(
     i8_art: Int8Artifacts,
     x32_dev: torch.Tensor,
     x16_dev: torch.Tensor,
-) -> list[dict[str, Any]]:
+    precomputed_tuned_L: dict[str, tuple[int, float]] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, tuple[int, float]]]:
     dev = x32_dev.device
     top_k = int(cfg["top_k"])
     rank_r = int(cfg["subspace_rank"])
@@ -182,49 +183,52 @@ def evaluate_setting(
     l_grid = list(cfg["candidate_L_grid"])
     n_db, dim = x_db_np.shape
 
-    q_cal_dev = torch.from_numpy(q_cal_np).to(device=dev, dtype=torch.float32)
+    # Calibrate fixed-L budgets strictly on Q_cal under matching selectivity (reuse GPU-calibrated L on CPU parity slice)
+    t_cal0 = time.perf_counter()
+    if precomputed_tuned_L is not None:
+        tuned_L = dict(precomputed_tuned_L)
+    else:
+        q_cal_dev = torch.from_numpy(q_cal_np).to(device=dev, dtype=torch.float32)
+        db_keys_cal = torch.from_numpy(pfilter_cal.db_keys).to(dev) if pfilter_cal is not None else None
+        q_starts_cal = torch.from_numpy(pfilter_cal.q_starts).to(dev) if pfilter_cal is not None else None
+        valid_mask_cal = (
+            _device_filter_mask(db_keys_cal, q_starts_cal, selectivity, 0, q_cal_np.shape[0])
+            if pfilter_cal is not None
+            else None
+        )
+        pca_cal_scores = _compute_stage1_cal_matrix("subspace", q_cal_dev, sub_art=pca_art)
+        rp_cal_scores = _compute_stage1_cal_matrix("subspace", q_cal_dev, sub_art=rp_art)
+        i8_cal_scores = _compute_stage1_cal_matrix("int8", q_cal_dev, i8_art=i8_art)
+
+        tuned_L = {}
+        for target in cfg["target_recalls"]:
+            t_str = f"{target:.2f}"
+            tuned_L[f"PCA-TopL@{t_str}"] = _fast_calibrate_fixed_L(
+                pca_cal_scores, x_db_np, q_cal_np, gt_cal, valid_mask_cal, l_grid, target
+            )
+            tuned_L[f"RP-TopL@{t_str}"] = _fast_calibrate_fixed_L(
+                rp_cal_scores, x_db_np, q_cal_np, gt_cal, valid_mask_cal, l_grid, target
+            )
+        tuned_L["INT8-TC-Refine@0.99"] = _fast_calibrate_fixed_L(
+            i8_cal_scores, x_db_np, q_cal_np, gt_cal, valid_mask_cal, [10, 16, 24, 32, 48, 64, 96, 128, 256], 0.99
+        )
+        del pca_cal_scores, rp_cal_scores, i8_cal_scores, valid_mask_cal, q_cal_dev
+    cal_ms = (time.perf_counter() - t_cal0) * 1000.0
+
     q_test_dev = torch.from_numpy(q_test_np).to(device=dev, dtype=torch.float32)
-
-    db_keys_cal = torch.from_numpy(pfilter_cal.db_keys).to(dev) if pfilter_cal is not None else None
-    q_starts_cal = torch.from_numpy(pfilter_cal.q_starts).to(dev) if pfilter_cal is not None else None
-    valid_mask_cal = (
-        _device_filter_mask(db_keys_cal, q_starts_cal, selectivity, 0, q_cal_np.shape[0])
-        if pfilter_cal is not None
-        else None
-    )
-
     db_keys_test = torch.from_numpy(pfilter_test.db_keys).to(dev) if pfilter_test is not None else None
     q_starts_test = torch.from_numpy(pfilter_test.q_starts).to(dev) if pfilter_test is not None else None
-
-    # Calibrate fixed-L budgets strictly on Q_cal under matching selectivity
-    t_cal0 = time.perf_counter()
-    pca_cal_scores = _compute_stage1_cal_matrix("subspace", q_cal_dev, sub_art=pca_art)
-    rp_cal_scores = _compute_stage1_cal_matrix("subspace", q_cal_dev, sub_art=rp_art)
-    i8_cal_scores = _compute_stage1_cal_matrix("int8", q_cal_dev, i8_art=i8_art)
-
-    tuned_L: dict[str, tuple[int, float]] = {}
-    for target in cfg["target_recalls"]:
-        t_str = f"{target:.2f}"
-        tuned_L[f"PCA-TopL@{t_str}"] = _fast_calibrate_fixed_L(
-            pca_cal_scores, x_db_np, q_cal_np, gt_cal, valid_mask_cal, l_grid, target
-        )
-        tuned_L[f"RP-TopL@{t_str}"] = _fast_calibrate_fixed_L(
-            rp_cal_scores, x_db_np, q_cal_np, gt_cal, valid_mask_cal, l_grid, target
-        )
-    tuned_L["INT8-TC-Refine@0.99"] = _fast_calibrate_fixed_L(
-        i8_cal_scores, x_db_np, q_cal_np, gt_cal, valid_mask_cal, [10, 16, 24, 32, 48, 64, 96, 128, 256], 0.99
-    )
-    del pca_cal_scores, rp_cal_scores, i8_cal_scores, valid_mask_cal
-    cal_ms = (time.perf_counter() - t_cal0) * 1000.0
 
     q_res_norms = compute_query_residual_norms(q_test_np, pca_art.u_r)
     max_b = max(batch_sizes)
     ws_scores = torch.empty((max_b, n_db), device=dev, dtype=torch.float32)
 
-    methods: list[tuple[str, int, Any, dict[str, Any]]] = [
+    # Each entry: (name, aux_bytes, timed_fn, fast_acc_fn, extra_meta)
+    methods: list[tuple[str, int, Any, Any, dict[str, Any]]] = [
         (
             "Exact-FP32",
             0,
+            lambda qb, vm: run_exact_fp32_batch(x32_dev, qb, vm, top_k=top_k),
             lambda qb, vm: run_exact_fp32_batch(x32_dev, qb, vm, top_k=top_k),
             {"tuned_L": n_db, "cal_recall": 1.0},
         ),
@@ -236,13 +240,17 @@ def evaluate_setting(
                     "Exact-FP16",
                     int(x16_dev.numel() * 2),
                     lambda qb, vm: run_exact_fp16_batch(x16_dev, qb, vm, top_k=top_k),
+                    lambda qb, vm: run_exact_fp16_batch(x16_dev, qb, vm, top_k=top_k),
                     {"tuned_L": n_db, "cal_recall": 1.0},
                 ),
                 (
                     "INT8-TC-Refine@0.99",
                     i8_art.aux_bytes,
                     lambda qb, vm, lv=tuned_L["INT8-TC-Refine@0.99"][0]: run_int8_refine_batch(
-                        x32_dev, i8_art, qb, vm, l_cand=lv, top_k=top_k
+                        x32_dev, i8_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=False
+                    ),
+                    lambda qb, vm, lv=tuned_L["INT8-TC-Refine@0.99"][0]: run_int8_refine_batch(
+                        x32_dev, i8_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=True
                     ),
                     {
                         "tuned_L": tuned_L["INT8-TC-Refine@0.99"][0],
@@ -256,7 +264,10 @@ def evaluate_setting(
             "CS-Exact",
             pca_art.aux_bytes,
             lambda qb, vm: run_cs_exact_batch(
-                x32_dev, pca_art, qb, vm, top_k=top_k, k0_seeds=k0_seeds, workspace_scores=ws_scores
+                x32_dev, pca_art, qb, vm, top_k=top_k, k0_seeds=k0_seeds, workspace_scores=ws_scores, fast_accuracy_only=False
+            ),
+            lambda qb, vm: run_cs_exact_batch(
+                x32_dev, pca_art, qb, vm, top_k=top_k, k0_seeds=k0_seeds, workspace_scores=ws_scores, fast_accuracy_only=True
             ),
             {"tuned_L": -1, "cal_recall": 1.0},
         )
@@ -271,7 +282,10 @@ def evaluate_setting(
                 p_name,
                 int(pca_art.u_r.numel() * 4 + pca_art.c16.numel() * 2),
                 lambda qb, vm, lv=tuned_L[p_name][0]: run_subspace_fixed_L_batch(
-                    x32_dev, pca_art, qb, vm, l_cand=lv, top_k=top_k
+                    x32_dev, pca_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=False
+                ),
+                lambda qb, vm, lv=tuned_L[p_name][0]: run_subspace_fixed_L_batch(
+                    x32_dev, pca_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=True
                 ),
                 {"tuned_L": tuned_L[p_name][0], "cal_recall": round(tuned_L[p_name][1], 6)},
             )
@@ -281,7 +295,10 @@ def evaluate_setting(
                 r_name,
                 int(rp_art.u_r.numel() * 4 + rp_art.c16.numel() * 2),
                 lambda qb, vm, lv=tuned_L[r_name][0]: run_subspace_fixed_L_batch(
-                    x32_dev, rp_art, qb, vm, l_cand=lv, top_k=top_k
+                    x32_dev, rp_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=False
+                ),
+                lambda qb, vm, lv=tuned_L[r_name][0]: run_subspace_fixed_L_batch(
+                    x32_dev, rp_art, qb, vm, l_cand=lv, top_k=top_k, fast_accuracy_only=True
                 ),
                 {"tuned_L": tuned_L[r_name][0], "cal_recall": round(tuned_L[r_name][1], 6)},
             )
@@ -291,10 +308,10 @@ def evaluate_setting(
     warmup = int(cfg["timing"]["warmup_iters"]) if device_str == "cuda" else 1
     timed_full = int(cfg["timing"]["timed_iters_gpu"]) if device_str == "cuda" else int(cfg["timing"]["timed_iters_cpu"])
 
-    for m_name, aux_bytes, fn, extra in methods:
+    for m_name, aux_bytes, fn_timed, fn_acc, extra in methods:
         # Step A: Evaluate exact accuracy & candidate statistics over ALL N_test queries once (at max_b)
         pred_full, cnt_full, _, _ = execute_query_stream(
-            fn,
+            fn_acc,
             q_test_dev,
             batch_size=max_b,
             top_k=top_k,
@@ -312,17 +329,17 @@ def evaluate_setting(
             m_name, n_db=n_db, dim=dim, rank_r=rank_r, mean_cands=eval_m.mean_candidates, selectivity=selectivity
         )
 
-        # Step B: Measure steady-state wall-clock latency & peak memory at each requested batch size B
+        # Step B: Measure real Stage-2 gather wall-clock latency & peak memory at each requested batch size B
         for bsz in batch_sizes:
             if device_str == "cuda":
-                n_time_q = 128 if bsz == 1 else min(256, q_test_dev.shape[0])
+                n_time_q = 64 if (bsz == 1 and eval_m.mean_candidates > 8192) else (128 if bsz == 1 else min(256, q_test_dev.shape[0]))
                 t_iters = max(3, timed_full // 2) if bsz == 1 else timed_full
             else:
-                n_time_q = 16 if bsz == 1 else min(64, q_test_dev.shape[0])
+                n_time_q = 8 if (bsz == 1 and eval_m.mean_candidates > 8192) else (16 if bsz == 1 else min(32, q_test_dev.shape[0]))
                 t_iters = 2
 
             _, _, ms_per_q, peak_mb = execute_query_stream(
-                fn,
+                fn_timed,
                 q_test_dev[:n_time_q],
                 batch_size=bsz,
                 top_k=top_k,
@@ -358,7 +375,7 @@ def evaluate_setting(
                 }
             )
 
-    return records
+    return records, tuned_L
 
 
 def aggregate_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -453,7 +470,7 @@ def main() -> int:
             gt_cal_unfilt = compute_exact_ground_truth(split.x_db, split.q_cal, top_k=top_k, pred_filter=None, device="cuda")
             gt_test_unfilt = compute_exact_ground_truth(split.x_db, split.q_test, top_k=top_k, pred_filter=None, device="cuda")
 
-            recs_unfilt = evaluate_setting(
+            recs_unfilt, tuned_unfilt = evaluate_setting(
                 dataset_name=ds_name,
                 seed=seed,
                 device_str="cuda",
@@ -485,7 +502,7 @@ def main() -> int:
                 gt_cal_f = compute_exact_ground_truth(split.x_db, split.q_cal, top_k=top_k, pred_filter=pf_cal, device="cuda")
                 gt_test_f = compute_exact_ground_truth(split.x_db, split.q_test, top_k=top_k, pred_filter=pf_test, device="cuda")
 
-                recs_filt = evaluate_setting(
+                recs_filt, _ = evaluate_setting(
                     dataset_name=ds_name,
                     seed=seed,
                     device_str="cuda",
@@ -507,21 +524,42 @@ def main() -> int:
                 )
                 all_records.extend(recs_filt)
 
-            # Free GPU memory before optional CPU slice or next seed
+            # Move fitted index artifacts to CPU before releasing GPU VRAM if running CPU parity slice
+            pca_cpu = (
+                SubspaceArtifacts(
+                    u_r=pca_gpu.u_r.cpu(),
+                    c16=pca_gpu.c16.cpu(),
+                    rho16=pca_gpu.rho16.cpu(),
+                    rho_hi32=pca_gpu.rho_hi32.cpu(),
+                    c_norm32=pca_gpu.c_norm32.cpu(),
+                    fit_time_ms=pca_gpu.fit_time_ms,
+                    aux_bytes=pca_gpu.aux_bytes,
+                )
+                if (not args.skip_cpu and s_idx < 3)
+                else None
+            )
+            rp_cpu = (
+                SubspaceArtifacts(
+                    u_r=rp_gpu.u_r.cpu(),
+                    c16=rp_gpu.c16.cpu(),
+                    rho16=rp_gpu.rho16.cpu(),
+                    rho_hi32=rp_gpu.rho_hi32.cpu(),
+                    c_norm32=rp_gpu.c_norm32.cpu(),
+                    fit_time_ms=rp_gpu.fit_time_ms,
+                    aux_bytes=rp_gpu.aux_bytes,
+                )
+                if (not args.skip_cpu and s_idx < 3)
+                else None
+            )
+
             del x32_gpu, x16_gpu, pca_gpu, rp_gpu, i8_gpu
             torch.cuda.empty_cache()
 
-            # 3. CPU 22-Core Execution Parity Slice (first 3 seeds, B in {1, 32}, unfiltered, 128 test queries)
-            if not args.skip_cpu and s_idx < 3:
+            # 3. CPU 22-Core Execution Parity Slice (first 3 seeds, B in {1, 32}, unfiltered, 64 test queries)
+            if not args.skip_cpu and s_idx < 3 and pca_cpu is not None and rp_cpu is not None:
                 dev_cpu = torch.device("cpu")
                 x32_cpu = torch.from_numpy(split.x_db).to(device=dev_cpu, dtype=torch.float32)
-                x16_cpu = x32_cpu[:1].to(torch.float16)  # unused placeholder on CPU (native baseline is FP32 OpenBLAS)
-                pca_cpu = build_subspace_artifacts(
-                    x32_cpu, rank_r=rank_r, seed=seed, max_fit_samples=int(cfg["pca_fit_max_samples"]), use_random_projection=False
-                )
-                rp_cpu = build_subspace_artifacts(
-                    x32_cpu, rank_r=rank_r, seed=seed, max_fit_samples=int(cfg["pca_fit_max_samples"]), use_random_projection=True
-                )
+                x16_cpu = x32_cpu[:1].to(torch.float16)
                 i8_cpu = build_int8_artifacts(x32_cpu[:8])
 
                 n_cpu_q = 64
@@ -530,7 +568,7 @@ def main() -> int:
                     scores=gt_test_unfilt.scores[:n_cpu_q],
                     active_counts=gt_test_unfilt.active_counts[:n_cpu_q],
                 )
-                recs_cpu = evaluate_setting(
+                recs_cpu, _ = evaluate_setting(
                     dataset_name=ds_name,
                     seed=seed,
                     device_str="cpu",
@@ -549,6 +587,7 @@ def main() -> int:
                     i8_art=i8_cpu,
                     x32_dev=x32_cpu,
                     x16_dev=x16_cpu,
+                    precomputed_tuned_L=tuned_unfilt,
                 )
                 all_records.extend(recs_cpu)
                 del x32_cpu, x16_cpu, pca_cpu, rp_cpu, i8_cpu
