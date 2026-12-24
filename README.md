@@ -4,9 +4,10 @@ Research code for a study of calibrated candidate pruning in exact-scan and
 predicate-filtered maximum inner product search (MIPS) on a single GPU.
 
 > **Status (December 2026): work in progress.** The baseline suite and its tests
-> are implemented. The proposed method (CSRP) is not implemented yet, and no
-> benchmark results have been released. Statements about CSRP below describe the
-> design and the hypotheses under test, not findings.
+> are implemented. The baseline latency measurements are provisional (see
+> [Baseline results](#baseline-results)). The proposed method (CSRP) is not
+> implemented yet. Statements about CSRP below describe the design and the
+> hypotheses under test, not findings.
 
 ## Problem
 
@@ -94,14 +95,16 @@ are evaluated on the GPU only.
 - **Index.** The PCA basis has rank 64 and is fitted on database vectors only.
 - **Workloads.** Unfiltered GPU search uses batch sizes 1, 8 and 32. Filtered
   search uses random range predicates with selectivities 0.10 and 0.02 at batch
-  size 8. A smaller CPU comparison uses three seeds and reuses the index and
-  candidate budgets fitted on the GPU.
+  size 8. A smaller CPU comparison uses three seeds and fits its index and
+  candidate budgets on the CPU.
 - **Metrics.** Recall@10, complete-set rate, recall on the decile of queries with
   the largest residual norm, candidate count, latency and peak GPU memory.
-- **Timing.** GPU work is synchronized around each timed pass. Latency is the
-  median over timed passes on a subset of the test queries, using the full
-  candidate-gathering path. Recall and candidate counts are computed in a
-  separate untimed pass.
+- **Timing.** Every method in a comparison is timed on the same queries: 256 on
+  the GPU, and 16 or 32 on the CPU at batch sizes 1 and 32. Method order is
+  randomized with a logged seed, and every pass time is saved. Recall uses all
+  1,024 test queries. Stage times come from separate profiling runs.
+- **Telemetry.** GPU temperature, clock speeds, power and performance state are
+  sampled between timed passes. Runs flagged as unstable are kept and labeled.
 
 All settings are in
 [`experiments/configs/exp00_baseline.yaml`](experiments/configs/exp00_baseline.yaml).
@@ -137,6 +140,23 @@ embedding shards and caches processed arrays in `experiments/.data_cache/`;
 the cache occupies about 2.6 GB. Per-seed records, aggregates, configuration
 hashes and environment details are written to `results/raw/`.
 
+Build the summary tables from the raw records:
+
+```powershell
+python scripts/build_tables.py
+```
+
+## Baseline results
+
+- [Summary tables](results/tables/exp00_baseline_tables.md)
+- [Raw records](results/raw/exp00_baseline.json)
+- [Float32 rounding cases](results/raw/exp00_baseline_fp32_forensics.json)
+
+**Latency is provisional.** The laptop GPU changed its clock speed during some
+timed runs, and not all affected runs are flagged. The bootstrap intervals in the
+tables use three to five seeds and are too narrow, so the "faster" and "slower"
+labels should not be cited.
+
 ## Repository structure
 
 ```text
@@ -151,14 +171,14 @@ results/              Generated logs, tables and figures
 scripts/              Statistics, reporting and prose-checking utilities
 ```
 
-The table and figure builders in `scripts/` are placeholders until benchmark
-logs are available.
+The figure builder in `scripts/` is a placeholder.
 
 ## Roadmap
 
 - [x] Dataset pipeline with disjoint splits
 - [x] Baseline implementations and unit tests
-- [ ] Baseline benchmark results
+- [x] Baseline recall results
+- [ ] Baseline latency results with controlled GPU clocks
 - [ ] CSRP implementation and calibration
 - [ ] Component ablations
 - [ ] Distribution-shift and failure analysis
