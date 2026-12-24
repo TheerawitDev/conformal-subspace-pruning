@@ -1,11 +1,14 @@
 experiment_id: exp00_baseline
 description: >-
-  Competitive baseline evaluation for unfiltered and predicate-filtered Top-k
-  Maximum Inner Product Search across 3 real-world foundation-model embedding
-  corpora (OpenAI-3-Large 1536d, Instructor-XL 768d, CLIP-ViT-L/14 768d) and
-  1 controlled variable-norm anisotropic MIPS benchmark (1024d).
+  Publication-grade baseline evaluation for unfiltered and predicate-filtered
+  Top-k Maximum Inner Product Search across 3 real-world foundation-model
+  embedding corpora (OpenAI-3-Large 1536d, Instructor-XL 768d, CLIP-ViT-L/14 768d)
+  and 1 controlled variable-norm anisotropic MIPS benchmark (1024d), with matched
+  query sets, randomized method ordering, NVML GPU telemetry, and separate
+  4-stage kernel profiling.
 
 seeds: [42, 43, 44, 45, 46]
+cpu_seeds: [42, 43, 44]
 top_k: 10
 subspace_rank: 64
 seed_candidates_k0: 32
@@ -13,14 +16,42 @@ pca_fit_max_samples: 32768
 n_cal_queries: 1024
 n_test_queries: 1024
 batch_sizes: [1, 8, 32]
+cpu_batch_sizes: [1, 32]
 filter_selectivities: [1.0, 0.10, 0.02]
 target_recalls: [0.95, 0.99]
-candidate_L_grid: [10, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152]
+
+# Extended up to full database size (200k) so RP-TopL@0.99 never saturates below target
+candidate_L_grid: [
+  10, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024,
+  1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768,
+  49152, 65536, 81920, 98304, 114688, 131072, 163840, 190000, 200000
+]
 
 timing:
-  warmup_iters: 3
-  timed_iters_gpu: 10
-  timed_iters_cpu: 3
+  # Identical shared query prefix used across EVERY method in that comparison (Rule 1)
+  gpu_shared_queries:
+    1: 256
+    8: 256
+    32: 256
+  cpu_shared_queries:
+    1: 16
+    32: 32
+  warmup_iters_gpu:
+    1: 2
+    8: 3
+    32: 3
+  timed_iters_gpu:
+    1: 5
+    8: 9
+    32: 9
+  warmup_iters_cpu:
+    1: 1
+    32: 2
+  timed_iters_cpu:
+    1: 5
+    32: 5
+  stage_profile_warmup: 1
+  stage_profile_iters: 3
 
 datasets:
   dbpedia_openai_1536d:
