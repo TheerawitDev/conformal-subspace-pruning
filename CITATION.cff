@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this code, please cite it using the metadata below."
+message: "If you use this code, please cite the paper listed under preferred-citation."
 type: software
 license: MIT
 repository-code: "https://github.com/TheerawitDev/conformal-subspace-pruning"
@@ -13,3 +13,18 @@ keywords:
   - vector search
   - conformal risk control
   - GPU computing
+preferred-citation:
+  type: article
+  title: "Conformal Subspace-Residual Pruning for Maximum Inner Product Search: A Comparison with Stratified List Lengths"
+  authors:
+    - given-names: Theerawit
+      family-names: Waithayawan
+      affiliation: Independent Researcher
+  date-published: 2026-12-26
+  year: 2026
+  publisher:
+    name: Zenodo
+  doi: 10.5281/zenodo.25662683
+  url: "https://doi.org/10.5281/zenodo.25662683"
+  license: CC-BY-4.0
+  notes: Preprint
