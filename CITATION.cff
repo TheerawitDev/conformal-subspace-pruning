@@ -1,6 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this code, please cite it using the metadata below."
 type: software
+license: MIT
 title: "Conformal Subspace-Residual Pruning for Top-k Maximum Inner Product Search"
 authors:
   - given-names: Theerawit
