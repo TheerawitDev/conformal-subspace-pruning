@@ -1,0 +1,31 @@
+{
+  "experiment_id": "exp00_baseline_locked_dbpedia_openai_1536d",
+  "timestamp_utc": "2026-12-25T17:58:14.696476+00:00",
+  "ground_truth_precision": "IEEE-754 float64 (tie_tol = 0.0)",
+  "recall_reused": true,
+  "total_exact_method_discrepancy_events": 1,
+  "events": [
+    {
+      "dataset": "dbpedia_openai_1536d",
+      "seed": 44,
+      "device": "cuda",
+      "selectivity": 0.1,
+      "batch_size": 8,
+      "method": "CS-Exact",
+      "query_index": 757,
+      "missed_gt_id": 13571,
+      "extra_pred_id": 88427,
+      "fp64_score_missed_gt": 0.2532924572669451,
+      "fp64_score_extra_pred": 0.2532924520497039,
+      "fp64_gap": 5.217241194621636e-09,
+      "fp32_ulp_at_boundary": 2.9802322387695312e-08,
+      "gap_in_fp32_ulps": 0.1751,
+      "numpy_fp32_dot_missed_gt": 0.2532922625541687,
+      "numpy_fp32_dot_extra_pred": 0.2532922029495239,
+      "cs_stage1_retained_missed_gt": true,
+      "cs_ub_missed_gt": 0.8157218098640442,
+      "cs_ub_extra_pred": 0.7245115637779236,
+      "cs_tau_seed": 0.23795302212238312
+    }
+  ]
+}

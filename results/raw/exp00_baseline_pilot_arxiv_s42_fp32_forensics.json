@@ -1,0 +1,8 @@
+{
+  "experiment_id": "exp00_baseline_pilot_arxiv_s42",
+  "timestamp_utc": "2026-12-24T19:49:07.556550+00:00",
+  "ground_truth_precision": "IEEE-754 float64 (tie_tol = 0.0)",
+  "recall_reused": true,
+  "total_exact_method_discrepancy_events": 0,
+  "events": []
+}

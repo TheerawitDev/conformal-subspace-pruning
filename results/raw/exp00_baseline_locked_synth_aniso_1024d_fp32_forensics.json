@@ -1,0 +1,63 @@
+{
+  "experiment_id": "exp00_baseline_locked_synth_aniso_1024d",
+  "timestamp_utc": "2026-12-25T20:41:11.117840+00:00",
+  "ground_truth_precision": "IEEE-754 float64 (tie_tol = 0.0)",
+  "recall_reused": true,
+  "total_exact_method_discrepancy_events": 3,
+  "events": [
+    {
+      "dataset": "synth_aniso_1024d",
+      "seed": 42,
+      "device": "cuda",
+      "selectivity": 1.0,
+      "batch_size": 32,
+      "method": "Exact-FP32",
+      "query_index": 98,
+      "missed_gt_id": 81798,
+      "extra_pred_id": 59501,
+      "fp64_score_missed_gt": 3.15017715851036,
+      "fp64_score_extra_pred": 3.150176068134015,
+      "fp64_gap": 1.090376345214139e-06,
+      "fp32_ulp_at_boundary": 2.384185791015625e-07,
+      "gap_in_fp32_ulps": 4.5734,
+      "numpy_fp32_dot_missed_gt": 3.1501753330230713,
+      "numpy_fp32_dot_extra_pred": 3.1501784324645996
+    },
+    {
+      "dataset": "synth_aniso_1024d",
+      "seed": 42,
+      "device": "cuda",
+      "selectivity": 1.0,
+      "batch_size": 8,
+      "method": "Exact-FP32_timed_slice",
+      "query_index": 98,
+      "missed_gt_id": 81798,
+      "extra_pred_id": 59501,
+      "fp64_score_missed_gt": 3.15017715851036,
+      "fp64_score_extra_pred": 3.150176068134015,
+      "fp64_gap": 1.090376345214139e-06,
+      "fp32_ulp_at_boundary": 2.384185791015625e-07,
+      "gap_in_fp32_ulps": 4.5734,
+      "numpy_fp32_dot_missed_gt": 3.1501753330230713,
+      "numpy_fp32_dot_extra_pred": 3.1501784324645996
+    },
+    {
+      "dataset": "synth_aniso_1024d",
+      "seed": 45,
+      "device": "cuda",
+      "selectivity": 1.0,
+      "batch_size": 32,
+      "method": "Exact-FP32",
+      "query_index": 189,
+      "missed_gt_id": 43579,
+      "extra_pred_id": 37462,
+      "fp64_score_missed_gt": 1.1036516917529098,
+      "fp64_score_extra_pred": 1.1036509122402796,
+      "fp64_gap": 7.795126302223565e-07,
+      "fp32_ulp_at_boundary": 1.1920928955078125e-07,
+      "gap_in_fp32_ulps": 6.539,
+      "numpy_fp32_dot_missed_gt": 1.1036514043807983,
+      "numpy_fp32_dot_extra_pred": 1.103651762008667
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "experiment_id": "exp00_baseline_locked_arxiv_instructorxl_768d",
+  "timestamp_utc": "2026-12-25T19:22:04.023652+00:00",
+  "ground_truth_precision": "IEEE-754 float64 (tie_tol = 0.0)",
+  "recall_reused": true,
+  "total_exact_method_discrepancy_events": 1,
+  "events": [
+    {
+      "dataset": "arxiv_instructorxl_768d",
+      "seed": 45,
+      "device": "cuda",
+      "selectivity": 1.0,
+      "batch_size": 32,
+      "method": "Exact-FP32",
+      "query_index": 570,
+      "missed_gt_id": 115789,
+      "extra_pred_id": 72563,
+      "fp64_score_missed_gt": 0.7855109430028506,
+      "fp64_score_extra_pred": 0.7855108230173165,
+      "fp64_gap": 1.1998553417491564e-07,
+      "fp32_ulp_at_boundary": 5.960464477539063e-08,
+      "gap_in_fp32_ulps": 2.013,
+      "numpy_fp32_dot_missed_gt": 0.7855106592178345,
+      "numpy_fp32_dot_extra_pred": 0.7855112552642822
+    }
+  ]
+}
