@@ -6,8 +6,9 @@ predicate-filtered maximum inner product search (MIPS) on a single GPU.
 > **Status (December 2026): work in progress.** The baseline suite and its tests
 > are implemented and measured (see [Baseline results](#baseline-results)). The
 > proposed method (CSRP) is implemented and evaluated for recall and candidate
-> counts only (see [CSRP stage A results](#csrp-stage-a-results)). Its latency has
-> not been measured, so no speed claim is made.
+> counts only (see [CSRP stage A results](#csrp-stage-a-results) and
+> [Stronger baselines](#stronger-baselines)). Its latency has not been measured, so no
+> speed claim is made.
 
 ## Problem
 
@@ -253,8 +254,8 @@ excludes zero, without adjustment for multiple comparisons.
 
 - **No latency.** Fewer candidates do not imply a faster search.
 - **Hard-query definition.** Hard queries are defined by $\eta_q$, which CSRP also uses
-  to set its candidate set. A budget chosen separately for each range of $\eta_q$ has not
-  been tested and might give a similar gain.
+  to set its candidate set. [Stronger baselines](#stronger-baselines) tests a budget per
+  range of $\eta_q$ and a hard-query definition that does not use it.
 - **Single runs below target.** The guarantee concerns the average over calibration and
   test draws. Including the synthetic data, CSRP fell below its target in 11 of 60 runs
   at 0.95 (lowest 0.943) and 8 of 60 at 0.99 (lowest 0.989).
@@ -278,6 +279,69 @@ The per-seed files and the pilot run are on the
 [`results/exp01-stage-a-shards`](https://github.com/TheerawitDev/conformal-subspace-pruning/tree/results/exp01-stage-a-shards)
 branch.
 
+## Stronger baselines
+
+This follow-up (exp01b) tests whether the stage A gains remain against three baselines
+calibrated by the same rule on the same queries. It also measures recall and candidate
+counts only.
+
+| Baseline | What it tests |
+| --- | --- |
+| `PCA-TopL-CRC-AnyL` | One budget, chosen from every integer instead of 33 values |
+| `PCA-TopL-EtaBin` | One budget for each of five ranges of $\eta_q$, with range edges set from database vectors |
+| `Constant-margin` | CSRP with $\lambda \eta_q \rho_i$ replaced by one calibrated constant |
+
+- [Summary tables and paired comparisons](results/tables/exp01b_baselines_tables.md),
+  including every metric on which CSRP is worse
+- [Raw records](results/raw/exp01b_baselines.json)
+
+Counts are out of the same 18 real-data settings and use the same unadjusted 95%
+intervals. The remaining settings are inconclusive.
+
+| CSRP compared with | `PCA-TopL-CRC-AnyL` | `PCA-TopL-EtaBin` | `Constant-margin` |
+| --- | ---: | ---: | ---: |
+| Recall, largest-$\eta_q$ decile: higher / lower | 18 / 0 | 5 / 0 | 18 / 0 |
+| Recall, smallest-gap decile: higher / lower | 2 / 1 | 0 / 3 | 0 / 3 |
+| Complete-set rate: higher / lower | 0 / 7 | 0 / 13 | 0 / 6 |
+| Mean candidates: fewer / more | 8 / 6 | 12 / 5 | 11 / 0 |
+| Mean of batch-8 maximum: fewer / more | 0 / 18 | 5 / 9 | 3 / 10 |
+
+- **Large-residual queries.** Separate budgets for five ranges of $\eta_q$ recover most of
+  the gain. CSRP keeps an advantage over them in 5 settings, all at the 0.95 target, and
+  in none at 0.99.
+- **Other hard queries.** The smallest-gap decile holds the 10% of queries whose 10th and
+  11th exact scores are closest. This definition does not use $\eta_q$, and CSRP shows no
+  consistent gain on it.
+- **Residual term.** Compared with a constant margin, the term $\eta_q \rho_i$ lowers the
+  mean candidate count in 11 settings, by 13% to 43%, and raises it in none. It also
+  lowers the complete-set rate in 6.
+- **Where candidates are saved.** Against `PCA-TopL-CRC-AnyL`, all 8 settings with fewer
+  candidates are filtered. Without a filter, CSRP uses more in 5 of 6 settings, by 38% to
+  214%.
+
+### Limits of this comparison
+
+- **Unequal recall.** `PCA-TopL-EtaBin` calibrates each range on 166 to 230 queries, which
+  makes it more conservative. Its mean recall is higher than that of CSRP in 9 settings, so
+  part of its larger candidate count buys recall. In return, it targets the recall level
+  within each range, which CSRP does not.
+- **Reused test queries.** The splits are those of stage A, whose results motivated these
+  baselines. The settings of the new baselines were fixed in the configuration file before
+  the full run.
+- **No latency.** The batch maxima suggest that padding would remove much of the saving, but
+  this has not been timed.
+
+To repeat it under a new output name and build its tables:
+
+```powershell
+python experiments/exp01b_baselines.py --output-tag my_baselines
+python scripts/build_exp01b_tables.py --stem my_baselines
+```
+
+The per-seed files and the pilot run are on the
+[`results/exp01b-shards`](https://github.com/TheerawitDev/conformal-subspace-pruning/tree/results/exp01b-shards)
+branch.
+
 ## Repository structure
 
 ```text
@@ -287,6 +351,7 @@ experiments/
   tests/              Split, exactness and statistics tests
   exp00_baseline.py   Baseline benchmark
   exp01_main.py       CSRP recall and candidate counts (stage A)
+  exp01b_baselines.py Stronger calibrated baselines for stage A
 manuscript/           Bibliography
 papers_ref/notes/     Reading notes on related work
 results/              Generated logs, tables and figures
@@ -303,6 +368,7 @@ The figure builder in `scripts/` is a placeholder.
 - [x] Baseline latency results with controlled GPU clocks
 - [x] CSRP implementation and calibration
 - [x] CSRP recall and candidate counts (stage A)
+- [x] Stronger calibrated baselines for stage A
 - [ ] CSRP latency (stage B)
 - [ ] Component ablations
 - [ ] Distribution-shift and failure analysis
