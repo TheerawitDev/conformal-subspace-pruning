@@ -455,6 +455,8 @@ documentation under the direction of the author. The
 
 ## Citation and license
 
+Author: Theerawit Waithayawan ([ORCID 0009-0005-5180-3465](https://orcid.org/0009-0005-5180-3465)).
+
 The paper is a preprint and has not been peer reviewed. To cite it:
 
 ```bibtex
