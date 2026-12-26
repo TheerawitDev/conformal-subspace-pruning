@@ -24,7 +24,12 @@ import numpy as np
 import torch
 
 from experiments.src.metrics import GroundTruthMIPS, per_query_recall_at_k
-from experiments.src.telemetry import GpuSnapshot, NvmlSampler, summarize_telemetry_and_stability
+from experiments.src.telemetry import (
+    GpuSnapshot,
+    NvmlSampler,
+    get_current_logical_cpu,
+    summarize_telemetry_and_stability,
+)
 
 FP16_NEG_INF = -65500.0
 FP32_NEG_INF = -1e38
@@ -55,10 +60,19 @@ class StreamTimingResult:
     pred_indices: np.ndarray
     cand_counts: np.ndarray
     n_queries_timed: int
+    pass_repeats: int
+    queries_per_pass: int
     warmup_iters: int
     timed_iters: int
     pass_times_ms: list[float]
     pass_us_per_query: list[float]
+    pass_enqueue_times_ms: list[float]
+    pass_enqueue_us_per_query: list[float]
+    enqueue_us_median: float
+    enqueue_us_iqr: float
+    enqueue_us_mean: float
+    enqueue_us_sd: float
+    enqueue_fraction_of_total: float
     latency_us_median: float
     latency_us_iqr: float
     latency_us_q25: float
@@ -66,6 +80,8 @@ class StreamTimingResult:
     latency_us_mean: float
     latency_us_sd: float
     peak_vram_mb: float
+    host_logical_cpu_start: int | None
+    host_logical_cpu_end: int | None
     telemetry: dict[str, object]
 
 
@@ -287,9 +303,7 @@ def run_int8_refine_batch(
     valid_mask: torch.Tensor | None,
     l_cand: int,
     top_k: int,
-    fast_accuracy_only: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    del fast_accuracy_only  # Always execute the exact timed kernel to prevent sgemm/bmm ULP divergence
     scores = _int8_stage1_scores(i8_art, q_batch, valid_mask)
     return _gather_refine_fixed_L(x32, q_batch, scores, valid_mask, l_cand=l_cand, top_k=top_k)
 
@@ -322,9 +336,7 @@ def run_subspace_fixed_L_batch(
     l_cand: int,
     top_k: int,
     c32_cpu_cache: torch.Tensor | None = None,
-    fast_accuracy_only: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    del fast_accuracy_only
     s_sub = _subspace_stage1_scores(sub_art, q_batch, valid_mask, c32_cpu_cache=c32_cpu_cache)
     return _gather_refine_fixed_L(x32, q_batch, s_sub, valid_mask, l_cand=l_cand, top_k=top_k)
 
@@ -338,10 +350,9 @@ def run_cs_exact_batch(
     k0_seeds: int,
     workspace_scores: torch.Tensor | None = None,
     c32_cpu_cache: torch.Tensor | None = None,
-    fast_accuracy_only: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Deterministic Cauchy-Schwarz Dual-Space Exact Pruning (lambda = 1.0) with fused adaptive bmm."""
-    del workspace_scores, fast_accuracy_only
+    del workspace_scores
     bsz, _ = q_batch.shape
     n_db = x32.shape[0]
 
@@ -684,11 +695,16 @@ def execute_query_stream_detailed(
     selectivity: float,
     warmup_iters: int = 3,
     timed_iters: int = 9,
+    pass_repeats: int = 1,
     nvml_sampler: NvmlSampler | None = None,
+    telemetry_kwargs: dict[str, object] | None = None,
 ) -> StreamTimingResult:
-    """Execute fixed warmup + timed passes (zero early-breaks), capturing every pass time and NVML snapshots."""
+    """Execute fixed warmup + timed passes (zero early-breaks), capturing enqueue + total pass times and NVML snapshots."""
     is_cuda = queries_dev.device.type == "cuda"
     n_q = int(queries_dev.shape[0])
+    repeats = max(1, int(pass_repeats))
+    queries_per_pass = n_q * repeats
+    cpu_start = get_current_logical_cpu()
 
     def _one_pass() -> tuple[torch.Tensor, torch.Tensor]:
         out_idx = torch.empty((n_q, top_k), device=queries_dev.device, dtype=torch.int64)
@@ -704,7 +720,8 @@ def execute_query_stream_detailed(
     snapshots: list[GpuSnapshot] = []
     with torch.inference_mode():
         for _ in range(warmup_iters):
-            _one_pass()
+            for _ in range(repeats):
+                _one_pass()
         if is_cuda:
             torch.cuda.synchronize()
             torch.cuda.reset_peak_memory_stats()
@@ -712,23 +729,28 @@ def execute_query_stream_detailed(
             snapshots.append(nvml_sampler.sample())
 
         pass_times_ms: list[float] = []
+        pass_enqueue_ms: list[float] = []
         pred_t, cnt_t = None, None
         for _ in range(timed_iters):
             if is_cuda:
                 torch.cuda.synchronize()
             t0 = time.perf_counter()
-            pred_t, cnt_t = _one_pass()
+            for _ in range(repeats):
+                pred_t, cnt_t = _one_pass()
+            t_enq = time.perf_counter()
             if is_cuda:
                 torch.cuda.synchronize()
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            pass_times_ms.append(elapsed_ms)
+            t_end = time.perf_counter()
+            pass_enqueue_ms.append((t_enq - t0) * 1000.0)
+            pass_times_ms.append((t_end - t0) * 1000.0)
             if is_cuda and nvml_sampler is not None:
                 snapshots.append(nvml_sampler.sample())
 
         peak_mb = float(torch.cuda.max_memory_allocated()) / (1024.0 * 1024.0) if is_cuda else 0.0
 
+    cpu_end = get_current_logical_cpu()
     arr_ms = np.asarray(pass_times_ms, dtype=np.float64)
-    arr_us_q = (arr_ms * 1000.0) / float(n_q)
+    arr_us_q = (arr_ms * 1000.0) / float(queries_per_pass)
     q25 = float(np.quantile(arr_us_q, 0.25))
     q75 = float(np.quantile(arr_us_q, 0.75))
     med = float(np.median(arr_us_q))
@@ -736,16 +758,36 @@ def execute_query_stream_detailed(
     mean_us = float(np.mean(arr_us_q))
     sd_us = float(np.std(arr_us_q, ddof=1)) if arr_us_q.size > 1 else 0.0
 
-    telemetry = summarize_telemetry_and_stability(snapshots, arr_us_q.tolist(), is_cuda=is_cuda)
+    arr_enq_ms = np.asarray(pass_enqueue_ms, dtype=np.float64)
+    arr_enq_us_q = (arr_enq_ms * 1000.0) / float(queries_per_pass)
+    enq_q25 = float(np.quantile(arr_enq_us_q, 0.25))
+    enq_q75 = float(np.quantile(arr_enq_us_q, 0.75))
+    enq_med = float(np.median(arr_enq_us_q))
+    enq_iqr = enq_q75 - enq_q25
+    enq_mean = float(np.mean(arr_enq_us_q))
+    enq_sd = float(np.std(arr_enq_us_q, ddof=1)) if arr_enq_us_q.size > 1 else 0.0
+    enq_frac = float(min(1.0, max(0.0, enq_med / max(med, 1e-12))))
+
+    t_kw = dict(telemetry_kwargs) if telemetry_kwargs is not None else {}
+    telemetry = summarize_telemetry_and_stability(snapshots, arr_us_q.tolist(), is_cuda=is_cuda, **t_kw)
     assert pred_t is not None and cnt_t is not None
     return StreamTimingResult(
         pred_indices=pred_t.cpu().numpy(),
         cand_counts=cnt_t.cpu().numpy(),
         n_queries_timed=n_q,
+        pass_repeats=repeats,
+        queries_per_pass=queries_per_pass,
         warmup_iters=warmup_iters,
         timed_iters=timed_iters,
         pass_times_ms=[round(float(x), 4) for x in arr_ms.tolist()],
         pass_us_per_query=[round(float(x), 4) for x in arr_us_q.tolist()],
+        pass_enqueue_times_ms=[round(float(x), 4) for x in arr_enq_ms.tolist()],
+        pass_enqueue_us_per_query=[round(float(x), 4) for x in arr_enq_us_q.tolist()],
+        enqueue_us_median=round(enq_med, 4),
+        enqueue_us_iqr=round(enq_iqr, 4),
+        enqueue_us_mean=round(enq_mean, 4),
+        enqueue_us_sd=round(enq_sd, 4),
+        enqueue_fraction_of_total=round(enq_frac, 4),
         latency_us_median=round(med, 4),
         latency_us_iqr=round(iqr, 4),
         latency_us_q25=round(q25, 4),
@@ -753,6 +795,8 @@ def execute_query_stream_detailed(
         latency_us_mean=round(mean_us, 4),
         latency_us_sd=round(sd_us, 4),
         peak_vram_mb=round(peak_mb, 2),
+        host_logical_cpu_start=cpu_start,
+        host_logical_cpu_end=cpu_end,
         telemetry=telemetry,
     )
 

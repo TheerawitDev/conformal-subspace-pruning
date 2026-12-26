@@ -1,14 +1,16 @@
-"""In-process NVML GPU telemetry sampler and run-stability flagger (GEMINI.md & Rule 3).
+"""In-process NVML GPU telemetry sampler, Win32 P-core affinity guard, and stability flagger.
 
 Queries nvml.dll via ctypes in ~50 microseconds outside timed kernel windows so
 no external subprocess perturbation is introduced. Never deletes or hides runs;
-attaches explicit stability flags and reasons to every measurement record.
+flags runs below fixed SM/memory reference clocks (even when constant) and
+attaches explicit stability flags and reasons to every measurement attempt.
 """
 
 from __future__ import annotations
 
 import ctypes
 from dataclasses import asdict, dataclass
+import sys
 from typing import Sequence
 
 import numpy as np
@@ -29,6 +31,88 @@ SEVERE_THROTTLE_MASK = (
     | NVML_REASON_HW_THERMAL_SLOWDOWN
     | NVML_REASON_HW_POWER_BRAKE
 )
+
+
+def _load_win32_kernel32():
+    if sys.platform != "win32":
+        return None
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentThread.argtypes = []
+    k32.GetCurrentThread.restype = ctypes.c_void_p
+    k32.SetThreadAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    k32.SetThreadAffinityMask.restype = ctypes.c_size_t
+    k32.GetCurrentProcessorNumber.argtypes = []
+    k32.GetCurrentProcessorNumber.restype = ctypes.c_uint
+    return k32
+
+
+_KERNEL32 = _load_win32_kernel32()
+
+
+def get_current_logical_cpu() -> int | None:
+    """Return the 0-based logical processor index of the calling thread on Windows."""
+    if _KERNEL32 is None:
+        return None
+    return int(_KERNEL32.GetCurrentProcessorNumber())
+
+
+class ThreadAffinityGuard:
+    """Context manager pinning the calling thread to a validated CPU affinity mask on Windows.
+
+    Sets explicit 64-bit Win32 argtypes/restype, checks the non-zero return value
+    of SetThreadAffinityMask, verifies GetCurrentProcessorNumber() lies inside the
+    requested mask, and restores the prior affinity mask upon exit.
+    """
+
+    def __init__(self, affinity_mask: int = 1, enabled: bool = True) -> None:
+        self.requested_mask = int(affinity_mask)
+        self.enabled = bool(enabled)
+        self.active = False
+        self.prev_mask: int | None = None
+        self.confirmed_cpu: int | None = None
+        self.last_error: int = 0
+
+    def __enter__(self) -> "ThreadAffinityGuard":
+        if not self.enabled or _KERNEL32 is None:
+            self.confirmed_cpu = get_current_logical_cpu()
+            return self
+        if self.requested_mask <= 0:
+            raise ValueError(f"affinity_mask must be positive, got {self.requested_mask}")
+
+        ctypes.set_last_error(0)
+        h_thread = _KERNEL32.GetCurrentThread()
+        prev = int(_KERNEL32.SetThreadAffinityMask(h_thread, ctypes.c_size_t(self.requested_mask)))
+        self.last_error = int(ctypes.get_last_error())
+        if prev == 0:
+            raise RuntimeError(
+                f"SetThreadAffinityMask(0x{self.requested_mask:x}) failed with Win32 error {self.last_error}"
+            )
+        cpu_now = int(_KERNEL32.GetCurrentProcessorNumber())
+        if ((1 << cpu_now) & self.requested_mask) == 0:
+            # Restore immediately before raising
+            _KERNEL32.SetThreadAffinityMask(h_thread, ctypes.c_size_t(prev))
+            raise RuntimeError(
+                f"Thread affinity verification failed: requested mask 0x{self.requested_mask:x}, "
+                f"but GetCurrentProcessorNumber() returned {cpu_now}"
+            )
+        self.prev_mask = prev
+        self.confirmed_cpu = cpu_now
+        self.active = True
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        if self.active and _KERNEL32 is not None and self.prev_mask is not None:
+            h_thread = _KERNEL32.GetCurrentThread()
+            _KERNEL32.SetThreadAffinityMask(h_thread, ctypes.c_size_t(self.prev_mask))
+        self.active = False
+
+    def to_metadata(self) -> dict[str, object]:
+        return {
+            "host_thread_pinned": self.active,
+            "host_requested_affinity_mask_hex": f"0x{self.requested_mask:x}" if self.enabled else None,
+            "host_prev_affinity_mask_hex": f"0x{self.prev_mask:x}" if self.prev_mask is not None else None,
+            "host_confirmed_logical_cpu": self.confirmed_cpu,
+        }
 
 
 @dataclass(frozen=True)
@@ -120,8 +204,13 @@ def summarize_telemetry_and_stability(
     max_safe_temp_c: int = 85,
     max_sm_clock_rel_drift: float = 0.15,
     max_rel_iqr: float = 0.20,
+    min_ref_sm_clock_mhz: int | None = 1950,
+    min_ref_mem_clock_mhz: int | None = 7900,
+    sm_clock_lock_target_mhz: int | None = 1980,
+    mem_clock_lock_target_mhz: int | None = 8001,
+    clock_lock_mode: str = "locked_admin_nvidia_smi",
 ) -> dict[str, object]:
-    """Aggregate telemetry across timed passes and flag any thermal/clock/jitter instability."""
+    """Aggregate telemetry across timed passes and flag low clocks (even if constant), drift, thermal, or jitter."""
     arr_us = np.asarray(pass_us_per_query, dtype=np.float64)
     med_us = float(np.median(arr_us))
     q25_us = float(np.quantile(arr_us, 0.25))
@@ -136,6 +225,11 @@ def summarize_telemetry_and_stability(
     if not is_cuda or not snapshots or not snapshots[0].available:
         return {
             "gpu_telemetry_available": False,
+            "gpu_clock_lock_mode": None,
+            "gpu_sm_clock_lock_target_mhz": None,
+            "gpu_mem_clock_lock_target_mhz": None,
+            "gpu_min_ref_sm_clock_mhz": None,
+            "gpu_min_ref_mem_clock_mhz": None,
             "gpu_temp_c_min": None,
             "gpu_temp_c_max": None,
             "gpu_temp_c_end": None,
@@ -144,6 +238,7 @@ def summarize_telemetry_and_stability(
             "gpu_sm_clock_mhz_median": None,
             "gpu_mem_clock_mhz_min": None,
             "gpu_mem_clock_mhz_max": None,
+            "gpu_mem_clock_mhz_median": None,
             "gpu_pstates_observed": [],
             "gpu_pstate_end": None,
             "gpu_power_w_mean": None,
@@ -164,14 +259,26 @@ def summarize_telemetry_and_stability(
     for s in snapshots:
         reasons_or |= s.clock_event_reasons
 
+    sm_min = int(min(sm_clks))
+    sm_max = int(max(sm_clks))
     sm_med = float(np.median(sm_clks))
-    sm_drift = (max(sm_clks) - min(sm_clks)) / max(sm_med, 1.0)
+    mem_min = int(min(mem_clks))
+    mem_max = int(max(mem_clks))
+    mem_med = float(np.median(mem_clks))
+    sm_drift = (sm_max - sm_min) / max(sm_med, 1.0)
 
+    if min_ref_sm_clock_mhz is not None and sm_min < int(min_ref_sm_clock_mhz):
+        unstable_reasons.append(f"sm_clock_below_ref:{sm_min}MHz_lt_{int(min_ref_sm_clock_mhz)}MHz")
+    if min_ref_mem_clock_mhz is not None and mem_min < int(min_ref_mem_clock_mhz):
+        unstable_reasons.append(f"mem_clock_below_ref:{mem_min}MHz_lt_{int(min_ref_mem_clock_mhz)}MHz")
     if max(temps) >= max_safe_temp_c:
         unstable_reasons.append(f"gpu_temp_{max(temps)}C_ge_{max_safe_temp_c}C")
     if reasons_or & SEVERE_THROTTLE_MASK:
         severe_decoded = decode_clock_reasons(reasons_or & SEVERE_THROTTLE_MASK)
         unstable_reasons.append("nvml_throttle:" + "+".join(severe_decoded))
+    non_p0 = [p for p in pstates if p != "P0"]
+    if non_p0:
+        unstable_reasons.append("non_p0_pstate:" + "+".join(non_p0))
     if len(pstates) > 1:
         unstable_reasons.append("pstate_transition:" + "->".join(pstates))
     if sm_drift > max_sm_clock_rel_drift:
@@ -179,14 +286,20 @@ def summarize_telemetry_and_stability(
 
     return {
         "gpu_telemetry_available": True,
+        "gpu_clock_lock_mode": clock_lock_mode,
+        "gpu_sm_clock_lock_target_mhz": sm_clock_lock_target_mhz,
+        "gpu_mem_clock_lock_target_mhz": mem_clock_lock_target_mhz,
+        "gpu_min_ref_sm_clock_mhz": min_ref_sm_clock_mhz,
+        "gpu_min_ref_mem_clock_mhz": min_ref_mem_clock_mhz,
         "gpu_temp_c_min": int(min(temps)),
         "gpu_temp_c_max": int(max(temps)),
         "gpu_temp_c_end": int(temps[-1]),
-        "gpu_sm_clock_mhz_min": int(min(sm_clks)),
-        "gpu_sm_clock_mhz_max": int(max(sm_clks)),
+        "gpu_sm_clock_mhz_min": sm_min,
+        "gpu_sm_clock_mhz_max": sm_max,
         "gpu_sm_clock_mhz_median": round(sm_med, 1),
-        "gpu_mem_clock_mhz_min": int(min(mem_clks)),
-        "gpu_mem_clock_mhz_max": int(max(mem_clks)),
+        "gpu_mem_clock_mhz_min": mem_min,
+        "gpu_mem_clock_mhz_max": mem_max,
+        "gpu_mem_clock_mhz_median": round(mem_med, 1),
         "gpu_pstates_observed": pstates,
         "gpu_pstate_end": f"P{snapshots[-1].pstate}",
         "gpu_power_w_mean": round(float(np.mean(powers)), 3),

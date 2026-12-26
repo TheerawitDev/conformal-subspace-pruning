@@ -28,20 +28,39 @@ candidate_L_grid: [
 ]
 
 timing:
+  gpu_clock_policy:
+    lock_mode: locked_admin_nvidia_smi
+    sm_clock_lock_target_mhz: 1980
+    mem_clock_lock_target_mhz: 8001
+    min_ref_sm_clock_mhz: 1950
+    min_ref_mem_clock_mhz: 7900
+    max_safe_temp_c: 85
+    max_sm_clock_rel_drift: 0.15
+    max_rel_iqr: 0.20
+    max_unstable_retries: 2
+    pin_host_thread_pcore0: true
+    host_affinity_mask: 1
   # Identical shared query prefix used across EVERY method in that comparison (Rule 1)
   gpu_shared_queries:
-    1: 256
-    8: 256
-    32: 256
+    1: 512
+    8: 1024
+    32: 1024
+  pass_repeats_gpu:
+    1: 1
+    8: 1
+    32: 2
   cpu_shared_queries:
-    1: 16
-    32: 32
+    1: 64
+    32: 256
+  pass_repeats_cpu:
+    1: 1
+    32: 1
   warmup_iters_gpu:
     1: 2
     8: 3
     32: 3
   timed_iters_gpu:
-    1: 5
+    1: 7
     8: 9
     32: 9
   warmup_iters_cpu:
@@ -49,7 +68,7 @@ timing:
     32: 2
   timed_iters_cpu:
     1: 5
-    32: 5
+    32: 7
   stage_profile_warmup: 1
   stage_profile_iters: 3
 
