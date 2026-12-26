@@ -28,3 +28,7 @@ results/raw/exp00_baseline_locked_*_*d.json
 results/raw/exp00_baseline_locked_*_*d_attempts.csv
 results/raw/exp00_baseline_locked_*_*d_fp32_forensics.json
 results/*/exp00_baseline_pilot_*
+
+# Per-seed shards and pilot run (archived on results/exp01-stage-a-shards)
+results/raw/exp01_csrp_stage_a_shards/
+results/*/exp01_csrp_stage_a_pilot_*
