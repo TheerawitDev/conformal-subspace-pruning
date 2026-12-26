@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](requirements.txt)
 [![Paper](https://img.shields.io/badge/paper-PDF-b31b1b.svg)](manuscript/paper.pdf)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25662683-blue.svg)](https://doi.org/10.5281/zenodo.25662683)
 [![Technical report](https://img.shields.io/badge/technical%20report-read-informational.svg)](manuscript/report.md)
 
 Code, results and [paper](manuscript/paper.pdf) for a study of calibrated candidate pruning
@@ -454,8 +455,26 @@ documentation under the direction of the author. The
 
 ## Citation and license
 
-Citation metadata is provided in [`CITATION.cff`](CITATION.cff). This
-repository is released under the [MIT License](LICENSE). The datasets are not
+The paper is a preprint and has not been peer reviewed. To cite it:
+
+```bibtex
+@misc{waithayawan2026csrp,
+  author    = {Waithayawan, Theerawit},
+  title     = {Conformal Subspace-Residual Pruning for Maximum Inner Product
+               Search: A Comparison with Stratified List Lengths},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25662683},
+  note      = {Preprint}
+}
+```
+
+This DOI identifies version 1. The DOI
+[10.5281/zenodo.25662682](https://doi.org/10.5281/zenodo.25662682) always resolves to
+the latest version. The same metadata is in [`CITATION.cff`](CITATION.cff).
+
+The code is released under the [MIT License](LICENSE), and the paper under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The datasets are not
 redistributed here and remain subject to the terms of their original sources.
 
 [dbpedia]: https://huggingface.co/datasets/Qdrant/dbpedia-entities-openai3-text-embedding-3-large-1536-1M
