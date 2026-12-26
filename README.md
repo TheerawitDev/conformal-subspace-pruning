@@ -1,17 +1,42 @@
 # Conformal Subspace-Residual Pruning for Top-k Maximum Inner Product Search
 
-Research code for a study of calibrated candidate pruning in exact-scan and
-predicate-filtered maximum inner product search (MIPS) on a single GPU.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](requirements.txt)
+[![Technical report](https://img.shields.io/badge/technical%20report-read-informational.svg)](manuscript/report.md)
 
-> **Status (December 2026): work in progress.** The baseline suite and its tests
-> are implemented and measured (see [Baseline results](#baseline-results)). The
-> proposed method (CSRP) is implemented and evaluated for recall and candidate
-> counts only (see [CSRP stage A results](#csrp-stage-a-results) and
-> [Stronger baselines](#stronger-baselines)). Its latency has not been measured, so no
-> speed claim is made.
+Code, results and [technical report](manuscript/report.md) for a study of calibrated
+candidate pruning in exact-scan and predicate-filtered maximum inner product search (MIPS)
+on a single GPU.
 
-The [technical report](manuscript/report.md) describes the method, all results and their
-limits.
+Two-stage vector search scores every item in a small subspace and re-ranks only the best
+candidates. With one candidate budget for all queries, average recall can hide a group of
+queries that miss far more often. This study tests a method that adapts to each query (CSRP),
+and then tests how much of its benefit simpler methods can reach.
+
+## Main findings
+
+- **A single budget is uneven.** Without a filter and at a 0.95 recall target, PCA with one
+  budget reaches a recall of 0.78 to 0.87 on the 10% of queries that lose most in the
+  subspace. CSRP reaches 0.95 to 0.97 on the same queries.
+- **A simpler method recovers most of the gain.** Giving PCA a separate budget for each of
+  five query groups leaves CSRP ahead on those queries in 5 of 18 settings, and in none at
+  the 0.99 target.
+- **CSRP has costs.** In no setting does it return the complete top 10 conclusively more
+  often than a calibrated baseline, and without a filter it uses more candidates than single-budget PCA in 5 of 6
+  settings.
+
+![Recall by query group for CSRP and three calibrated baselines](results/figures/fig2_recall_by_eta_decile.png)
+
+*Recall@10 by decile of the query residual norm (D10 loses most in the subspace), unfiltered
+search, target 0.95, mean of five seeds with 95% t intervals.*
+
+> **Scope.** CSRP was evaluated for recall and candidate counts. Its latency was not
+> measured, so no speed claim is made. The report has not been peer reviewed.
+
+**Contents:** [Method](#proposed-approach) · [Protocol](#experimental-protocol) ·
+[Reproducing](#reproducing-the-baselines) · [Baseline results](#baseline-results) ·
+[CSRP results](#csrp-stage-a-results) · [Stronger baselines](#stronger-baselines) ·
+[Related work](#related-work) · [Citation](#citation-and-license)
 
 ## Problem
 
@@ -358,7 +383,7 @@ experiments/
 manuscript/           Technical report and bibliography
 papers_ref/notes/     Reading notes on related work
 results/              Generated logs, tables and figures
-scripts/              Statistics, reporting and prose-checking utilities
+scripts/              Statistics, tables, figures and number checks
 ```
 
 To rebuild the report figures and check its tables and main numbers against `results/`:
@@ -368,19 +393,12 @@ python scripts/build_figures.py
 python scripts/check_report_numbers.py
 ```
 
-## Roadmap
+## Not covered
 
-- [x] Dataset pipeline with disjoint splits
-- [x] Baseline implementations and unit tests
-- [x] Baseline recall results
-- [x] Baseline latency results with controlled GPU clocks
-- [x] CSRP implementation and calibration
-- [x] CSRP recall and candidate counts (stage A)
-- [x] Stronger calibrated baselines for stage A
-- [x] Technical report with figures
-- [ ] CSRP latency (stage B)
-- [ ] Component ablations
-- [ ] Distribution-shift and failure analysis
+- CSRP latency
+- A comparison with ConANN or other calibrated search systems
+- Component ablations
+- Behaviour under a shift in queries, filters or data
 
 ## Related work
 

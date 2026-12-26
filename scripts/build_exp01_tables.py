@@ -7,7 +7,7 @@ and writes deterministic Markdown & JSON summaries to:
     results/tables/<stem>_tables.md
     results/tables/<stem>_summary.json
 
-Zero hand-typed numbers (GEMINI.md Section 4 Step 2). Does not modify scripts/build_tables.py
+No hand-typed numbers. Does not modify scripts/build_tables.py
 or any exp00 table/raw artifact.
 """
 
