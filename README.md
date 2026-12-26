@@ -424,9 +424,9 @@ documentation under the direction of the author. The
 
 ## Citation and license
 
-Citation metadata is provided in [`CITATION.cff`](CITATION.cff). A license has
-not been selected yet. The datasets are not redistributed here and remain subject
-to the terms of their original sources.
+Citation metadata is provided in [`CITATION.cff`](CITATION.cff). This
+repository is released under the [MIT License](LICENSE). The datasets are not
+redistributed here and remain subject to the terms of their original sources.
 
 [dbpedia]: https://huggingface.co/datasets/Qdrant/dbpedia-entities-openai3-text-embedding-3-large-1536-1M
 [arxiv]: https://huggingface.co/datasets/Qdrant/arxiv-titles-instructorxl-embeddings
