@@ -1,3 +1,11 @@
 * text=auto
 *.pdf binary
 *.npy binary
+
+# Source files are hashed in the result metadata, so keep one line ending.
+*.py text eol=lf
+*.yaml text eol=lf
+
+# Store generated results byte for byte so that recorded hashes stay valid.
+results/raw/** -text
+results/tables/** -text
