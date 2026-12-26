@@ -5,8 +5,9 @@ predicate-filtered maximum inner product search (MIPS) on a single GPU.
 
 > **Status (December 2026): work in progress.** The baseline suite and its tests
 > are implemented and measured (see [Baseline results](#baseline-results)). The
-> proposed method (CSRP) is not implemented yet. Statements about CSRP below
-> describe the design and the hypotheses under test, not findings.
+> proposed method (CSRP) is implemented and evaluated for recall and candidate
+> counts only (see [CSRP stage A results](#csrp-stage-a-results)). Its latency has
+> not been measured, so no speed claim is made.
 
 ## Problem
 
@@ -219,6 +220,64 @@ The timing was run one dataset at a time and merged with
 [`results/exp00-locked-shards`](https://github.com/TheerawitDev/conformal-subspace-pruning/tree/results/exp00-locked-shards)
 branch.
 
+## CSRP stage A results
+
+Stage A measures recall and candidate counts only. CSRP is compared with `PCA-TopL`
+calibrated by the same Conformal Risk Control rule on the same calibration queries,
+for mean Recall@10 targets of 0.95 and 0.99.
+
+- [Summary tables and paired comparisons](results/tables/exp01_csrp_stage_a_tables.md)
+- [Raw records](results/raw/exp01_csrp_stage_a.json)
+- [Candidate grid check](results/raw/exp01_l_grid_check.json)
+
+The three real datasets, three selectivities and two targets give 18 settings.
+"Higher" and "lower" below mean that the 95% paired t interval over five seeds
+excludes zero, without adjustment for multiple comparisons.
+
+- **Hard queries.** Recall on the decile of queries with the largest residual norm is
+  higher with CSRP in all 18 settings, by 0.02 to 0.18.
+- **Complete results.** The share of queries with all ten true neighbours is lower
+  with CSRP in 12 settings, by up to 0.11, and higher in none. At similar mean recall,
+  CSRP moves errors away from large-residual queries and onto others.
+- **Mean candidate count.** CSRP uses fewer candidates in 11 settings. Part of this
+  comes from the baseline's coarse grid of 33 budgets. When `PCA-TopL` may use any
+  integer budget, CSRP uses fewer in 8 settings, all of them filtered, and more in 6,
+  including five of the six unfiltered settings.
+- **Padded batches.** CSRP candidate counts vary widely between queries. The mean of
+  the largest count in each batch of 8 or 32 is higher than the `PCA-TopL` budget in
+  every setting, so an implementation that pads each batch may lose any saving.
+- **Synthetic data.** Calibration selects $\lambda = 0$ in every run, and CSRP keeps
+  only its 32 seed candidates, where `PCA-TopL` needs 10 or 16.
+
+### Limits of stage A
+
+- **No latency.** Fewer candidates do not imply a faster search.
+- **Hard-query definition.** Hard queries are defined by $\eta_q$, which CSRP also uses
+  to set its candidate set. A budget chosen separately for each range of $\eta_q$ has not
+  been tested and might give a similar gain.
+- **Single runs below target.** The guarantee concerns the average over calibration and
+  test draws. Including the synthetic data, CSRP fell below its target in 11 of 60 runs
+  at 0.95 (lowest 0.943) and 8 of 60 at 0.99 (lowest 0.989).
+- **Grid check.** It was added after the test results were known and estimates recall from
+  stage-1 ranks, within 0.0005 of the recorded mean recall.
+
+To repeat stage A under a new output name and build its tables:
+
+```powershell
+python experiments/exp01_main.py --output-tag my_stage_a
+python scripts/build_exp01_tables.py --stem my_stage_a
+```
+
+To print the grid check:
+
+```powershell
+python scripts/check_exp01_l_grid.py summary
+```
+
+The per-seed files and the pilot run are on the
+[`results/exp01-stage-a-shards`](https://github.com/TheerawitDev/conformal-subspace-pruning/tree/results/exp01-stage-a-shards)
+branch.
+
 ## Repository structure
 
 ```text
@@ -227,6 +286,7 @@ experiments/
   src/                Dataset loading, baselines and metrics
   tests/              Split, exactness and statistics tests
   exp00_baseline.py   Baseline benchmark
+  exp01_main.py       CSRP recall and candidate counts (stage A)
 manuscript/           Bibliography
 papers_ref/notes/     Reading notes on related work
 results/              Generated logs, tables and figures
@@ -241,7 +301,9 @@ The figure builder in `scripts/` is a placeholder.
 - [x] Baseline implementations and unit tests
 - [x] Baseline recall results
 - [x] Baseline latency results with controlled GPU clocks
-- [ ] CSRP implementation and calibration
+- [x] CSRP implementation and calibration
+- [x] CSRP recall and candidate counts (stage A)
+- [ ] CSRP latency (stage B)
 - [ ] Component ablations
 - [ ] Distribution-shift and failure analysis
 
