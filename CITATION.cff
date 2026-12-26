@@ -8,6 +8,7 @@ title: "Conformal Subspace-Residual Pruning for Top-k Maximum Inner Product Sear
 authors:
   - given-names: Theerawit
     family-names: Waithayawan
+    orcid: "https://orcid.org/0009-0005-5180-3465"
 keywords:
   - maximum inner product search
   - vector search
@@ -19,6 +20,7 @@ preferred-citation:
   authors:
     - given-names: Theerawit
       family-names: Waithayawan
+      orcid: "https://orcid.org/0009-0005-5180-3465"
       affiliation: Independent Researcher
   date-published: 2026-12-26
   year: 2026
