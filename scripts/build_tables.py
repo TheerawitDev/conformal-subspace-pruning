@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Programmatic table & paired-statistics compiler reading ONLY /results/raw/* -> /results/tables/*.
 
-Enforces GEMINI.md Step 2 & revised measurement rules:
+Rules applied:
   - Uses paired Student's t 95% confidence intervals for all across-seed conclusions.
   - Separates clean rankable comparisons (zero unstable runs) from comparisons that
     include >= 1 unstable run (reported separately alongside their clean-seed subset).

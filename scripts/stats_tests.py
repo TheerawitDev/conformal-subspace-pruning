@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic statistical testing utilities for GEMINI.md Section 3.4 & 4.
+"""Deterministic statistical testing utilities.
 
 Provides:
   - Paired Student's t 95% confidence intervals (authoritative for small K = 3..5 seeds)

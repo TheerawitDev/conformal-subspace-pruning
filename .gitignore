@@ -15,6 +15,8 @@ papers_ref/**/*.pdf
 GEMINI.md
 manuscript/style_calibration.md
 manuscript/reviewer2_audit.md
+scripts/audit_prose.py
+experiments/tests/test_audit_prose.py
 
 # Credentials and editor files
 .env
