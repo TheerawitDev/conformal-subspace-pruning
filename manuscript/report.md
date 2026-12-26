@@ -78,7 +78,7 @@ Four datasets are evaluated across five seeds (42–46): three public embedding 
 | :--- | :--- | ---: | ---: | ---: | :---: | ---: | ---: | ---: | ---: | ---: |
 | `dbpedia_openai_1536d` | DBpedia (`text-embedding-3-large`, Qdrant) | 1536 | 115,386 | 100,000 | $`1.000 \pm 0.000`$ | 86.589 | 0.46623 | 0.08584 | 225.801 | 0.41863 |
 | `arxiv_instructorxl_768d` | arXiv titles (`Instructor-XL`, Qdrant) | 768 | 199,982 | 190,000 | $`1.000 \pm 0.000`$ | 3.170 | 0.80120 | 0.55883 | 110.483 | 0.55236 |
-| `clip_vitl14_768d` | Midjourney prompts (`CLIP ViT-L/14`, mitermix) | 768 | 192,317 | 180,000 | $`1.000 \pm 0.000`$ | 4.609 | 0.76190 | 0.45457 | 95.919 | 0.56493 |
+| `clip_vitl14_768d` | Midjourney v5 collection, no data card (`CLIP ViT-L/14`, mitermix) | 768 | 192,317 | 180,000 | $`1.000 \pm 0.000`$ | 4.609 | 0.76190 | 0.45457 | 95.919 | 0.56493 |
 | `synth_aniso_1024d` | Variable-norm anisotropic ($`\beta=0.85, \sigma=0.35`$) | 1024 | 208,192 | 200,000 | $`1.065 \pm 0.385`$ | 6.140 | 0.96665 | 0.00544 | 6.119 | 0.96665 |
 
 Uncentered effective ranks on arXiv (3.170) and CLIP (4.609) look small because a shared mean vector holds 55.88% (0.55883) of total energy on arXiv and 45.46% (0.45457) on CLIP; centering raises their effective ranks to 110.483 and 95.919 and lowers top-64 energy from 80.12% and 76.19% to 55.24% and 56.49%. DBpedia carries only 8.58% (0.08584) mean-vector energy (225.801 centered effective rank; 46.62% uncentered top-64 energy). By contrast, `synth_aniso_1024d` concentrates 96.67% of energy in $`U_{64}`$ with 0.54% mean-vector energy.
