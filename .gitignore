@@ -32,3 +32,7 @@ results/*/exp00_baseline_pilot_*
 # Per-seed shards and pilot run (archived on results/exp01-stage-a-shards)
 results/raw/exp01_csrp_stage_a_shards/
 results/*/exp01_csrp_stage_a_pilot_*
+
+# Per-seed shards and pilot run (archived on results/exp01b-shards)
+results/raw/exp01b_baselines_shards/
+results/*/exp01b_baselines_pilot_*
