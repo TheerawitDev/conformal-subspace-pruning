@@ -10,6 +10,9 @@ predicate-filtered maximum inner product search (MIPS) on a single GPU.
 > [Stronger baselines](#stronger-baselines)). Its latency has not been measured, so no
 > speed claim is made.
 
+The [technical report](manuscript/report.md) describes the method, all results and their
+limits.
+
 ## Problem
 
 A flat top-k scan reads every database vector for each query batch, so at small
@@ -352,13 +355,18 @@ experiments/
   exp00_baseline.py   Baseline benchmark
   exp01_main.py       CSRP recall and candidate counts (stage A)
   exp01b_baselines.py Stronger calibrated baselines for stage A
-manuscript/           Bibliography
+manuscript/           Technical report and bibliography
 papers_ref/notes/     Reading notes on related work
 results/              Generated logs, tables and figures
 scripts/              Statistics, reporting and prose-checking utilities
 ```
 
-The figure builder in `scripts/` is a placeholder.
+To rebuild the report figures and check its tables and main numbers against `results/`:
+
+```powershell
+python scripts/build_figures.py
+python scripts/check_report_numbers.py
+```
 
 ## Roadmap
 
@@ -369,6 +377,7 @@ The figure builder in `scripts/` is a placeholder.
 - [x] CSRP implementation and calibration
 - [x] CSRP recall and candidate counts (stage A)
 - [x] Stronger calibrated baselines for stage A
+- [x] Technical report with figures
 - [ ] CSRP latency (stage B)
 - [ ] Component ablations
 - [ ] Distribution-shift and failure analysis
@@ -381,6 +390,10 @@ select a fixed number of keys for attention. RaBitQ [3] provides probabilistic
 error bounds for quantized distance estimates. Anisotropic vector quantization
 [4] adapts quantization to MIPS. Loh and Lee [5] study per-query recall guarantees
 in dynamic vector databases.
+
+The closest prior work is ConANN [6], which already uses Conformal Risk Control to adapt
+vector search per query, in inverted-file indexes. Li et al. [7] certify the recall of
+graph-based search. CSRP has not been compared with either.
 
 1. A. N. Angelopoulos, S. Bates, A. Fisch, L. Lei, and T. Schuster.
    [Conformal Risk Control](https://arxiv.org/abs/2208.02814). ICLR, 2024.
@@ -396,11 +409,18 @@ in dynamic vector databases.
 5. W.-K. Loh and S. Lee.
    [Per-Query Recall Guarantees for Approximate Nearest Neighbor Search in Dynamic Vector Databases](https://arxiv.org/abs/2611.07579).
    arXiv:2611.07579, 2026.
+6. S. Horchidan, F. Zeiher, H. Boström, and P. Carbone.
+   [ConANN: Conformal Approximate Nearest Neighbor Search](https://doi.org/10.14778/3772181.3772184).
+   PVLDB 19(1), 2025.
+7. M. Li, R. Mittal, S. Rana, S. Shetiya, G. Das, and N. Koudas.
+   [Graph-Based Nearest-Neighbor Search with Recall Guarantees Using Graph Spanners](https://arxiv.org/abs/2607.02338).
+   arXiv:2607.02338, 2026.
 
 ## AI assistance
 
-AI coding assistants were used in developing the code and documentation in this
-repository.
+AI assistants wrote most of the code, ran the experiments, and drafted and reviewed the
+documentation under the direction of the author. The
+[technical report](manuscript/report.md#ai-assistance) gives details.
 
 ## Citation and license
 
