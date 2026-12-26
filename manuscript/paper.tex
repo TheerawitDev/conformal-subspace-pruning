@@ -1,0 +1,460 @@
+\documentclass[sigconf,nonacm,balance=false]{acmart}
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+
+\settopmatter{printacmref=false,printfolios=true}
+\setcopyright{none}
+\citestyle{acmnumeric}
+
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\ip}[2]{\langle #1, #2\rangle}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Act}{\mathcal{A}}
+\newcommand{\Cand}{\mathcal{C}}
+\newcommand{\Seeds}{\mathcal{S}}
+\newcommand{\NN}{\mathcal{N}}
+\newcommand{\GL}{\mbox{Global-$L$}}
+\newcommand{\SL}{\mbox{Strat-$L$}}
+\newcommand{\CM}{\mbox{Const-margin}}
+% \input adds tokens that break booktabs rules inside tabular.
+\makeatletter
+\newcommand{\tablebody}[1]{\@@input tables/#1.tex }
+\makeatother
+
+\setlength{\emergencystretch}{1.5em}
+
+\begin{document}
+
+\title[Conformal Subspace-Residual Pruning for MIPS]{Conformal Subspace-Residual Pruning\\ for Maximum Inner Product Search:\\ A Comparison with Stratified List Lengths}
+\titlenote{Preprint, December 2026.}
+
+\author{Theerawit Waithayawan}
+\affiliation{%
+  \institution{Independent Researcher}
+  \country{}
+}
+
+\begin{abstract}
+Two-stage maximum inner product search scores every vector in a low-dimensional subspace and re-ranks a short list of candidates exactly. A single list length, tuned for average recall, can leave one group of queries with much lower recall than the rest: the queries that lose the most energy in the projection. We study a pruning rule that adapts to this loss. Conformal Subspace-Residual Pruning (CSRP) keeps an item when its subspace score plus $\lambda\eta_q\rho_i$ reaches a threshold set by a few exactly scored seeds. Here $\eta_q$ and $\rho_i$ are the residual norms of the query and the item, and $\lambda$ is chosen by conformal risk control so that expected recall meets a target. We compare CSRP with three alternatives calibrated in the same way, on three embedding collections, three filter selectivities and two recall targets. Relative to a constant margin, scaling by the residual norms raises recall on the tenth of queries with the largest residuals in all 18 settings and lowers the mean number of candidates in 11. Most of the recall gain over a single list length, however, is also obtained by giving each of five residual-norm strata its own length. This simpler scheme carries a guarantee for each stratum and has far shorter tails in candidate count, which makes it the better default for batched search. CSRP retains an advantage in mean candidate count when filters are selective. We report recall and candidate counts for CSRP but not its latency.
+\end{abstract}
+
+\keywords{maximum inner product search, vector search, dimensionality reduction, conformal risk control, filtered search}
+
+\maketitle
+
+\section{Introduction}
+
+Maximum inner product search (MIPS) returns the $k$ database vectors with the largest inner product with a query. Graph and partition indexes answer most large-scale workloads~\cite{malkov2020hnsw,johnson2021billion}, but scanning every vector remains common when the collection is moderate in size, when it changes often, or when each query carries an arbitrary filter that an index was not built for~\cite{abuzaid2019index,patel2024acorn}. At small batch sizes, reading the vectors from memory accounts for most of the cost of such a scan.
+
+A two-stage scan reads less. The first stage scores all vectors in a subspace of dimension $r \ll d$, typically the leading principal components, and the second stage computes exact inner products for a short list of candidates. The usual design fixes the list length $L$ and tunes it until average recall reaches a target. The average hides a systematic failure. When we tune $L$ for a recall of 0.95 on three embedding collections, the tenth of queries with the largest projection residual reaches only 0.868, 0.795 and 0.783 (Figure~\ref{fig:deciles}). These queries can be identified before the search begins, because the residual norm is known as soon as the query has been projected.
+
+The residual norm also gives a rigorous test for discarding an item. By the Cauchy--Schwarz inequality, the part of the inner product lost in the projection is at most $\eta_q\rho_i$, the product of the residual norms of the query and the item. Pruning with this bound never loses a neighbor, and exact MIPS methods have used bounds of this kind for some time~\cite{teflioudi2015lemp,li2017fexipro}. In high dimension the bound is loose: with $r = 64$ it retains between 19.9\% and 97.8\% of our collections.
+
+A natural compromise is to shrink the bound. Conformal Subspace-Residual Pruning (CSRP) replaces $\eta_q\rho_i$ by $\lambda\eta_q\rho_i$ with $\lambda \in [0,1]$ and selects $\lambda$ on held-out queries by conformal risk control~\cite{angelopoulos2024conformal}, which bounds the expected recall loss in finite samples. The rule adapts to the query and to the item at once. The question we ask is how much of that adaptivity is needed. Comparing CSRP with a single list length alone would credit the product $\eta_q\rho_i$ with gains that a much simpler scheme might also deliver, so we calibrate three alternatives by the same procedure: a single list length, one list length for each of five strata of $\eta_q$, and a margin that does not depend on the query or the item.
+
+This paper makes the following contributions.
+\begin{itemize}
+\item We formulate CSRP and show that its recall loss is monotone in $\lambda$, as conformal risk control requires. We also show that a true neighbor can be lost only if the cosine between its residual and that of the query exceeds $\lambda$, which gives the calibrated value a direct interpretation (Section~\ref{sec:method}).
+\item We separate the effect of scaling the margin from the effect of adapting to the query. In 18 settings on real embeddings, scaling by $\eta_q\rho_i$ improves on a constant margin, but five stratified list lengths close between 73\% and all of the recall gap between a single list length and CSRP on the queries with the largest residuals (Section~\ref{sec:results}).
+\item We document the costs of CSRP: a lower rate of fully correct result sets and a heavy tail in the number of candidates, which matters when queries are processed in padded batches (Section~\ref{sec:tails}).
+\end{itemize}
+
+The code, the per-run results and the scripts that produce every table and figure are available at \url{https://github.com/TheerawitDev/conformal-subspace-pruning}.
+
+\section{Related Work}
+
+\paragraph{Reduced-precision and reduced-dimension scans.}
+Product quantization~\cite{jegou2011pq}, also in its GPU implementations~\cite{johnson2021billion}, compresses vectors so that a scan reads fewer bytes. Guo et al.~\cite{guo2020accelerating} show that quantization error parallel to the data vector harms MIPS more than orthogonal error and train codebooks accordingly. Loki~\cite{singhania2024loki} ranks attention keys by their inner products in a principal subspace and keeps a fixed number of them, which is the single-length scheme we take as a starting point. None of these methods varies the length of the list with the residual norm of the query.
+
+\paragraph{Exact pruning.}
+LEMP~\cite{teflioudi2015lemp} groups vectors by length and discards candidates using bounds on partial inner products. FEXIPRO~\cite{li2017fexipro} first applies a singular value decomposition, so that leading coordinates carry most of the inner product, and bounds the remainder by the Cauchy--Schwarz inequality. The bound that CSRP relaxes is the single-step form of this idea. Abuzaid et al.~\cite{abuzaid2019index} find that a well-implemented exhaustive scan is often competitive with such indexes, which is why we include tuned scans among the baselines for latency.
+
+\paragraph{Query-adaptive search.}
+The effort needed to reach a given recall varies widely between queries. Li et al.~\cite{li2020laet} and DARTH~\cite{chatzakis2025darth} train models that decide when to stop searching an index for each query, and Auncel~\cite{zhang2023auncel} derives per-query stopping rules from local geometry. ADSampling~\cite{gao2023adsampling} adapts the number of dimensions examined for each distance comparison. CSRP belongs to this family, with an adaptation signal that is available in closed form.
+
+\paragraph{Recall guarantees.}
+Guarantees differ in what they treat as random. RaBitQ~\cite{gao2024rabitq} bounds the error of its estimator over a random rotation of the data, and Loh and Lee~\cite{loh2026pqr} build on it to bound the recall of each fixed query over the randomness of the index. Conformal methods instead average over a population of queries. ConANN~\cite{horchidan2025conann} uses conformal risk control to decide how many clusters of an inverted-file index to probe for each query, and Li et al.~\cite{li2026graph} certify the output of graph-based search and repair the queries that fail. Calibrating search recall by conformal risk control is therefore not new. Our interest is in which quantity should be calibrated when the first stage is a subspace scan. We do not compare against these systems, which operate on different index structures.
+
+\paragraph{Filtered search.}
+Filtered-DiskANN~\cite{gollapudi2023filtered} and ACORN~\cite{patel2024acorn} build graphs that remain navigable under predicates. A scan handles any predicate by masking, at a first-stage cost that does not fall with selectivity, and we evaluate it at three selectivities.
+
+\section{Preliminaries}
+\label{sec:prelim}
+
+\subsection{Filtered MIPS and its Subspace Decomposition}
+
+Let $x_1,\dots,x_N \in \R^d$ be the database and $q \in \R^d$ a query with an active set $\Act(q) \subseteq \{1,\dots,N\}$ given by its filter. Write $s^\star_i = \ip{q}{x_i}$ and let $s^\star_{(1)} \ge s^\star_{(2)} \ge \dots$ be the active scores in decreasing order, with ties broken by a fixed rule. The target is the set $\NN_k(q)$ of the $k$ active items with the largest scores, and the loss of a returned set $\widehat{\NN}(q)$ of size $k$ is one minus its recall,
+\begin{equation}
+\ell_q = 1 - \frac{|\widehat{\NN}(q) \cap \NN_k(q)|}{k}.
+\label{eq:loss}
+\end{equation}
+
+Let $U \in \R^{d\times r}$ have orthonormal columns. Put $c_i = U^\top x_i$ and $q_c = U^\top q$, and let $\rho_i = \norm{x_i - Uc_i}$ and $\eta_q = \norm{q - Uq_c}$ be the residual norms. Because the residuals are orthogonal to the range of $U$,
+\begin{equation}
+s^\star_i = s_i + \eta_q\,\rho_i \cos\theta_i, \qquad s_i = \ip{q_c}{c_i},
+\label{eq:decomp}
+\end{equation}
+where $\theta_i$ is the angle between the two residuals, and we set $\cos\theta_i = 0$ if either residual vanishes. The first stage computes $s_i$ for every item. The values $\rho_i$ are stored with the index, and $\eta_q$ is computed once for each query.
+
+\subsection{Conformal Risk Control}
+
+Consider a search procedure with a scalar parameter $\lambda$ in a finite grid $\Lambda$, and let $\ell_j(\lambda) \in [0,1]$ be its loss on calibration query $j$, for $j = 1,\dots,n$. Suppose that every $\ell_j$ is non-increasing in $\lambda$ and that $\ell_j(\max\Lambda) = 0$. Conformal risk control~\cite{angelopoulos2024conformal} selects
+\begin{equation}
+\hat\lambda = \min\Bigl\{\lambda \in \Lambda : \frac{1}{n+1}\Bigl(1 + \sum_{j=1}^{n}\ell_j(\lambda)\Bigr) \le \alpha\Bigr\}.
+\label{eq:crc}
+\end{equation}
+If the calibration queries and a new query are exchangeable, then $\E[\ell_{n+1}(\hat\lambda)] \le \alpha$, where the expectation is over both the calibration sample and the new query \cite[Theorem~1]{angelopoulos2024conformal}. The set in \eqref{eq:crc} is non-empty whenever $\alpha \ge 1/(n+1)$. The guarantee is marginal. It does not bound the loss of a particular query, nor the average loss after one particular calibration sample, and guarantees that hold for every individual query are impossible in general without further assumptions~\cite{barber2021limits}.
+
+\section{Conformal Subspace-Residual Pruning}
+\label{sec:method}
+
+\subsection{Pruning Rule}
+
+CSRP first takes the $k_0 \ge k$ active items with the largest subspace scores as a seed set $\Seeds(q)$, computes their exact inner products, and lets $\tau(q)$ be the $k$-th largest of these values. For $\lambda \in [0,1]$ it retains the candidates
+\begin{equation}
+\Cand_\lambda(q) = \Seeds(q) \cup \bigl\{\, i \in \Act(q) : s_i + \lambda\,\eta_q\,\rho_i \ge \tau(q) \,\bigr\},
+\label{eq:rule}
+\end{equation}
+scores them exactly, and returns the best $k$. At $\lambda = 1$ this is pruning by the Cauchy--Schwarz bound, and at $\lambda = 0$ the residual is ignored. Algorithm~\ref{alg:csrp} gives the complete procedure. The seeds are chosen without reference to $\lambda$, which is what makes the following properties hold. We assume at least $k_0$ active items.
+
+\begin{algorithm}[t]
+\caption{CSRP search for one query}
+\label{alg:csrp}
+\begin{algorithmic}[1]
+\Require query $q$, active set $\Act$, coordinates $c_i$, residual norms $\rho_i$, calibrated $\hat\lambda$
+\State $q_c \gets U^\top q$; \quad $\eta_q \gets \norm{q - Uq_c}$
+\State $s_i \gets \ip{q_c}{c_i}$ for all $i \in \Act$ \Comment{first stage}
+\State $\Seeds \gets$ the $k_0$ active items with the largest $s_i$
+\State $\tau \gets$ the $k$-th largest $\ip{q}{x_i}$ over $i \in \Seeds$
+\State $\Cand \gets \Seeds \cup \{i \in \Act : s_i + \hat\lambda\,\eta_q\,\rho_i \ge \tau\}$
+\State compute $\ip{q}{x_i}$ for all $i \in \Cand$ \Comment{second stage}
+\State \Return the $k$ items of $\Cand$ with the largest $\ip{q}{x_i}$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{proposition}
+\label{prop:csrp}
+For every query $q$:
+\begin{enumerate}
+\item[(i)] if $\lambda \le \lambda'$ then $\Cand_\lambda(q) \subseteq \Cand_{\lambda'}(q)$;
+\item[(ii)] the loss $\ell_q(\lambda)$ is non-increasing in $\lambda$;
+\item[(iii)] if a true neighbor $i \in \NN_k(q)$ is not in $\Cand_\lambda(q)$, then $\cos\theta_i > \lambda$. In particular, $\ell_q(1) = 0$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Neither $\Seeds(q)$ nor $\tau(q)$ depends on $\lambda$, and $\eta_q\rho_i \ge 0$, so the left side of the inequality in \eqref{eq:rule} is non-decreasing in $\lambda$. This gives (i). For (ii), fewer than $k$ active items rank above a true neighbor. A true neighbor that belongs to a candidate set is therefore among the best $k$ of that set and is returned. The recall is thus $|\Cand_\lambda(q) \cap \NN_k(q)|/k$, which is non-decreasing in $\lambda$ by (i). For (iii), the $k$-th largest score over the seeds cannot exceed the $k$-th largest over all active items, so $\tau(q) \le s^\star_{(k)} \le s^\star_i$. If $i \notin \Cand_\lambda(q)$, then by \eqref{eq:rule} and \eqref{eq:decomp}
+\[
+s_i + \lambda\eta_q\rho_i < \tau(q) \le s^\star_i = s_i + \eta_q\rho_i\cos\theta_i ,
+\]
+and hence $\eta_q\rho_i(\cos\theta_i - \lambda) > 0$. Since $\eta_q\rho_i \ge 0$, this requires $\cos\theta_i > \lambda$. No cosine exceeds one, so no neighbor is lost at $\lambda = 1$.
+\end{proof}
+
+Parts (ii) and (iii) supply the conditions of Section~\ref{sec:prelim}, so selecting $\hat\lambda$ by \eqref{eq:crc} on a grid that contains $1$ gives $\E[\ell_q(\hat\lambda)] \le \alpha$ for a new exchangeable query. The database, the subspace and the filter distribution are treated as fixed.
+
+Part (iii) also says what $\hat\lambda$ measures. Suppose $\hat\lambda > 0$ and let $\lambda^-$ be the grid value just below $\hat\lambda$. It failed the test in \eqref{eq:crc}, so the mean calibration loss at $\lambda^-$ exceeds $((n+1)\alpha - 1)/n$, and every neighbor lost there has $\cos\theta_i > \lambda^-$. With $n = 1{,}024$, more than 4.9\% of the true neighbors of the calibration queries at $\alpha = 0.05$, and more than 0.9\% at $\alpha = 0.01$, have a residual cosine above $\lambda^-$. The calibrated value therefore records how closely the residuals of the best-aligned true neighbors follow that of the query.
+
+\subsection{Cost}
+
+Relative to a single-length scan, CSRP adds one scalar per item to the index (two with the rounding allowance below) and, for each query, the evaluation of $\eta_q$, the exact scores of $k_0$ seeds, and a few arithmetic operations and one comparison per item. The second stage reads $|\Cand_\lambda(q)|$ full vectors. This number varies from query to query, in contrast to a fixed list length, and we return to the consequences in Section~\ref{sec:tails}.
+
+\subsection{Finite Precision}
+
+Our implementation stores the coordinates $c_i$ in half precision so that the first stage runs on the matrix units of the GPU. Rounding perturbs both $s_i$ and $\rho_i$. We add an allowance for the rounding error to the left side of \eqref{eq:rule} and round $\rho_i$ upward, as described in Appendix~\ref{app:numerics}. Both changes can only enlarge $\Cand_\lambda(q)$, and the retained sets remain nested in $\lambda$. No calibration query showed a loss that increased with $\lambda$.
+
+\section{Alternatives Under the Same Calibration}
+\label{sec:alternatives}
+
+Each alternative keeps the subspace, the first stage and the exact second stage of CSRP. They differ only in the rule that selects candidates, and each is calibrated by \eqref{eq:crc} on the same queries.
+
+\paragraph{\GL.}
+Keep the $L$ active items with the largest $s_i$. The sets are nested in $L$, so the loss is monotone. We search over every integer from $k$ to $N$. A coarse grid would inflate the list length and flatter CSRP, a point we quantify in Section~\ref{sec:grid}.
+
+\paragraph{\SL.}
+Partition queries into five strata by $\eta_q$ and calibrate a separate list length $L_b$ for each. The boundaries are the quintiles of the residual norms $\rho_1,\dots,\rho_N$ of the database, so they are fixed before any query is seen. This is the category-conditional form of conformal calibration~\cite{vovk2012conditional}, and it gives a stronger statement than the marginal one.
+
+\begin{proposition}
+\label{prop:strat}
+Let $b(q)$ be the stratum of $q$, and calibrate $\hat L_b$ by \eqref{eq:crc} on the $n_b$ calibration queries of stratum $b$, setting $\hat L_b = N$ if no smaller value qualifies. If the calibration queries and a new query are exchangeable, then $\E[\ell_q(\hat L_{b(q)}) \mid b(q) = b] \le \alpha$ for every stratum $b$ of positive probability, and therefore $\E[\ell_q(\hat L_{b(q)})] \le \alpha$.
+\end{proposition}
+
+\begin{proof}
+Condition on the strata of all $n+1$ queries. The queries in stratum $b$ remain exchangeable among themselves, so the guarantee of conformal risk control applies with sample size $n_b$. If no value qualifies, the loss at $\hat L_b = N$ is zero. Averaging over the strata of the calibration queries gives the first claim, and averaging over $b$ gives the second.
+\end{proof}
+
+\paragraph{\CM.}
+Replace $\lambda\eta_q\rho_i$ in \eqref{eq:rule} by a constant $m \ge 0$, with the same seeds and the same rounding allowance. The argument for parts (i) and (ii) of Proposition~\ref{prop:csrp} carries over. Comparing CSRP with \CM{} isolates the effect of scaling the margin.
+
+\section{Experimental Setup}
+
+\begin{table}[t]
+\caption{Collections. $E_\mu$ is the share of squared norm carried by the mean vector, and $E_{64}$ is the share captured by the leading 64 directions before and after centering. The effective rank is $(\sum_j \nu_j)^2/\sum_j \nu_j^2$ for the eigenvalues $\nu_j$ of the centered second-moment matrix. ``Pool'' is the number of distinct vectors from which databases and queries are drawn.}
+\label{tab:data}
+\small
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & & & & & \multicolumn{2}{c}{$E_{64}$ (\%)} & Eff. \\
+\cmidrule(lr){6-7}
+Collection & $d$ & $N$ & Pool & $E_\mu$ (\%) & raw & cent. & rank \\
+\midrule
+\tablebody{datasets}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Collections.}
+Table~\ref{tab:data} lists the data. DBpedia consists of entity descriptions from the BEIR version of DBpedia-Entity~\cite{thakur2021beir}, embedded with the OpenAI model text-embedding-3-large at 1,536 dimensions. arXiv consists of paper titles embedded with INSTRUCTOR-XL~\cite{su2023instructor}. CLIP is a public set of CLIP ViT-L/14 embeddings~\cite{radford2021clip} whose name refers to Midjourney version~5. It is distributed without documentation, so we cannot say how the underlying items were chosen. We use a subset of the files of each distribution and remove exact duplicates. The vectors of these three collections have unit norm, so inner product and cosine similarity give the same ranking. A synthetic collection with log-normal norms and a rapidly decaying spectrum serves as a check on data that suit a subspace scan. It is reported in Appendix~\ref{app:tables} and is not included in the counts below.
+
+\paragraph{Splits and filters.}
+For each of five seeds we draw the database, 1,024 calibration queries and 1,024 test queries from the pool without overlap. The assignment is a random permutation, so calibration and test queries are exchangeable given the database, as the guarantee requires. The queries are held-out members of the collection and not user queries. Filters are synthetic: each item receives a uniform key, and each query accepts a random cyclic interval of keys that contains a fraction $\sigma \in \{1, 0.10, 0.02\}$ of them in expectation. Three collections, three selectivities and two targets, $\alpha = 0.05$ and $\alpha = 0.01$, give 18 settings.
+
+\paragraph{Parameters.}
+We use $k = 10$, $r = 64$ and $k_0 = 32$ throughout. The subspace is spanned by the leading eigenvectors of the uncentered second-moment matrix of 32,768 randomly chosen database vectors. The grid for $\lambda$ has 201 equally spaced points in $[0,1]$. The grid for $m$ has 501 points in $[0,4]$, with a spacing of 0.001 up to 0.3, where all selected values lie.
+
+\paragraph{Measures.}
+We report recall at 10, the complete-set rate (the fraction of queries whose ten neighbors are all returned) and the number of candidates per query, seeds included. To examine difficult queries we split the test queries into deciles of $\eta_q$, written D1 to D10. Since CSRP uses $\eta_q$, these deciles might favor it, so we also report recall on the tenth of queries with the smallest gap $s^\star_{(10)} - s^\star_{(11)}$, a notion of difficulty that does not involve the subspace. When queries are processed together, the candidate lists are padded to the longest one. We measure this by the average, over consecutive batches of 8 or 32 test queries, of the largest candidate count in the batch.
+
+\paragraph{Statistical treatment.}
+Methods are compared on identical splits. We report 95\% Student $t$ intervals for the paired difference over the five seeds and speak of a difference only when the interval excludes zero. Because each measure is examined in 18 settings, we also give the number of settings that remain significant at the 0.05 level after Holm's correction~\cite{holm1979simple} over those 18 tests. The five databases of a collection are drawn from the same pool and share most of their vectors (about 87\% for DBpedia and 95\% for arXiv). The intervals therefore describe variation under resampling of the same collection, not variation between collections.
+
+\paragraph{Implementation.}
+All methods are written in PyTorch 2.6 and run on an NVIDIA RTX 4070 Laptop GPU with 8~GB of memory. For the timings in Section~\ref{sec:cost} we fixed the GPU clocks at 1,980~MHz (core) and 8,001~MHz (memory), pinned the host thread to one core and randomized the order of the methods. Each timing is the median of nine passes, and we average the medians over the five seeds.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Why the Number of Candidates Matters}
+\label{sec:cost}
+
+\begin{table*}[t]
+\caption{GPU latency of the baselines without filters, in microseconds per query (five-seed means), for batches of 8 and 32 queries. PCA top-$L$ is the two-stage scan with a single list length. Columns headed 0.95 and 0.99 give the recall targets. CSRP, \SL{} and \CM{} were not timed.}
+\label{tab:latency}
+\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Exhaustive scan} & \multicolumn{1}{c}{8-bit scan with} & \multicolumn{2}{c}{PCA top-$L$} & \multicolumn{1}{c}{Cauchy--Schwarz} \\
+\cmidrule(lr){3-4}\cmidrule(lr){6-7}
+Batch & Collection & 32-bit & 16-bit & re-ranking, 0.99 & 0.95 & 0.99 & bound \\
+\midrule
+\tablebody{latency}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:latency} places the two-stage scan among simpler alternatives. The list lengths used here are the smallest of 33 fixed values that reach the target on the calibration queries, without the correction in \eqref{eq:crc}. The half-precision scan does not re-rank and has a recall between 0.992 and 0.998 on the real collections.
+
+The Cauchy--Schwarz bound prunes too little to be useful. It retains 97.8\% of DBpedia, 48.1\% of arXiv and 19.9\% of CLIP, and it is 31 to 155 times slower than an exhaustive half-precision scan in our implementation, which pads the candidate lists of a batch.
+
+A single list length is effective only while the list is short. At a target of 0.95 and a batch of 8, it is 1.7 to 1.9 times faster than the half-precision scan on the three real collections. At a target of 0.99 the list grows to between 2,458 and 6,144 items and the advantage disappears: the two-stage scan is slower on arXiv and CLIP, and the difference on DBpedia is inconclusive. In batches of 32 the two-stage scan has no clear advantage at either target. At 0.95 it is slower on DBpedia and the other two differences are inconclusive, and at 0.99 it is slower on all three collections. With filters, which the table omits, shorter lists suffice for a target of 0.99, and at a batch of 8 the two-stage scan is 1.2 to 1.3 times faster than the half-precision scan in all six filtered settings. The number of candidates thus decides whether a second stage pays off, and it is the cost measure we use in the rest of the paper. It is not a substitute for latency, as Section~\ref{sec:limits} discusses.
+
+\subsection{Calibration}
+
+All calibrations met condition \eqref{eq:crc}, including the 450 separate stratum calibrations of \SL{} on real data, whose sample sizes range from 166 to 229. The five-seed mean recall of CSRP is at least the target in all 18 settings, between 0.951 and 0.955 for $\alpha = 0.05$ and between 0.991 and 0.992 for $\alpha = 0.01$. Individual runs can fall below the target, since the guarantee averages over calibration samples and each test set is finite: this happened in 11 of 45 runs at 0.95 (lowest value 0.943) and in 8 of 45 at 0.99 (lowest value 0.989). The five-seed mean of \GL{} is below the target by at most 0.0014 in six settings, and the 95\% interval contains the target in each of them.
+
+\SL{} exceeds the target by more than the other methods. At a target of 0.99 its mean recall lies between 0.994 and 0.995. The cause is the finite-sample term in \eqref{eq:crc}. With about 205 calibration queries in a stratum, the admissible calibration loss at $\alpha = 0.01$ is 0.0052, compared with 0.0090 for a sample of 1,024. Part of the additional candidates that \SL{} retains is the price of this correction and would shrink with a larger calibration set.
+
+\subsection{Recall Across Queries}
+\label{sec:recall}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/deciles.pdf}
+\Description{Three line charts of recall against residual-norm decile. Global-L and Const-margin fall well below the target in the last deciles, while CSRP and Strat-L stay near it.}
+\caption{Recall by decile of the query residual norm (1 is the smallest) without filters, at a target of 0.95. Points are five-seed means and bars are 95\% $t$ intervals.}
+\label{fig:deciles}
+\end{figure*}
+
+\begin{table*}[t]
+\caption{Recall at 10, recall on the decile of queries with the largest residual norm (D10), and mean number of candidates, by filter selectivity $\sigma$ and target. Values are five-seed means.}
+\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{4.6pt}
+\begin{tabular}{@{}lcc rrr rrr rrr rrr@{}}
+\toprule
+ & & & \multicolumn{3}{c}{CSRP} & \multicolumn{3}{c}{\GL} & \multicolumn{3}{c}{\SL} & \multicolumn{3}{c}{\CM} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-12}\cmidrule(l){13-15}
+Collection & $\sigma$ & Target & Recall & D10 & Cand. & Recall & D10 & Cand. & Recall & D10 & Cand. & Recall & D10 & Cand. \\
+\midrule
+\tablebody{main}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\caption{Number of the 18 settings in which CSRP is better--worse than each alternative. A setting counts if the 95\% interval of the paired difference excludes zero; ``Holm'' counts those that remain after correction over the 18 settings. Fewer candidates is better.}
+\label{tab:outcomes}
+\footnotesize
+\setlength{\tabcolsep}{3.1pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{\GL} & \multicolumn{2}{c}{\SL} & \multicolumn{2}{c}{\CM} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Measure & 95\% & Holm & 95\% & Holm & 95\% & Holm \\
+\midrule
+\tablebody{outcomes}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:deciles} shows recall by decile of $\eta_q$ without filters. Under \GL, recall falls from nearly 1 in the first decile to between 0.783 and 0.868 in the last. A constant margin follows a similar course. CSRP is close to the target throughout, which is what the scaling is meant to achieve. With filters the correction is less exact: at a target of 0.95 the D10 recall of CSRP ranges from 0.927 to 0.963.
+
+Table~\ref{tab:main} gives the results for all settings, and Table~\ref{tab:outcomes} counts the differences. CSRP has higher D10 recall than \GL{} and \CM{} in all 18 settings, and all of these differences survive Holm's correction. Against \CM{} the gain is between 0.009 and 0.129.
+
+\SL{} recovers most of this gain. If the gap in D10 recall between \GL{} and CSRP is taken as 100\%, \SL{} closes between 73\% and 111\% of it, depending on the setting, whereas \CM{} closes between 7\% and 70\%. At a target of 0.99 no difference in D10 recall between CSRP and \SL{} is detectable in any of the nine settings. At 0.95 CSRP is higher in five of nine, by 0.013 to 0.052, but only the largest of these differences, on CLIP without filters, survives the correction. The remaining gap has a simple origin. The last stratum spans roughly the last two deciles, and calibration controls the average over the stratum. On CLIP without filters \SL{} reaches 0.979 in D9 and 0.921 in D10, so queries at the lower end of the stratum compensate for those at the upper end. Narrower strata at the upper end would reduce this effect at the cost of smaller calibration samples.
+
+The advantage of CSRP is confined to the notion of difficulty it was built around. On the queries with the smallest score gap, no difference from any alternative survives the correction, and the uncorrected counts are slightly unfavorable to CSRP. The two notions of difficulty are nearly unrelated: the rank correlation between $\eta_q$ and the score gap lies between $-0.05$ and $0.15$.
+
+\subsection{Mean Number of Candidates}
+\label{sec:candidates}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/relative_candidates.pdf}
+\Description{Three panels of percentage differences in mean candidate count. CSRP needs more candidates than the list-length schemes without filters and mostly fewer with filters.}
+\caption{Mean number of candidates of CSRP relative to each alternative. Negative values favor CSRP. Bars are 95\% intervals of the paired difference; open markers denote intervals that contain zero. The recall of \SL{} is slightly higher than that of CSRP in most settings (Table~\ref{tab:main}).}
+\label{fig:relative}
+\end{figure*}
+
+Figure~\ref{fig:relative} compares mean candidate counts. Scaling the margin helps: CSRP uses 13\% to 42\% fewer candidates than \CM{} in 11 settings and is never significantly worse. The benefit depends on the collection. On DBpedia none of the six differences is significant, while on arXiv all six are. The spread of the residual norms is consistent with this pattern. The ratio of the 80th to the 20th percentile of $\rho_i$ is 1.10 on DBpedia, 1.21 on arXiv and 1.36 on CLIP. The less the residual norms of the items vary, the closer scaling by $\rho_i$ comes to a margin that is constant within a query.
+
+Against the list-length schemes the picture depends on the filter. Without filters CSRP uses 38\% to 214\% more candidates than \GL{} in five of six settings and 22\% to 180\% more than \SL{} in four of six. With filters it uses fewer candidates than \GL{} in eight of twelve settings, by 10\% to 57\%, and fewer than \SL{} in eleven of twelve, by 7\% to 69\%. The comparison with \SL{} is not at equal recall, because the recall of \SL{} is higher by 0.0022 to 0.0035 in the nine settings where the two differ significantly.
+
+\subsection{Tails and Complete Result Sets}
+\label{sec:tails}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/tails.pdf}
+\Description{Median, mean and 99th percentile of the candidate count for each method on a logarithmic scale. The 99th percentile of CSRP is tens of thousands on every collection.}
+\caption{Distribution of the number of candidates per query without filters, at a target of 0.95 (five-seed means of each statistic). For \GL{} the three statistics coincide.}
+\label{fig:tails}
+\end{figure}
+
+The mean conceals a skewed distribution (Figure~\ref{fig:tails}). On CLIP without filters and at a target of 0.95, CSRP retains 67 candidates for the median query but 29,679 at the 99th percentile. Its median is lower than that of \SL{} in 16 of 18 settings, and its 99th percentile is higher in 14. The rule retains every item whose subspace score lies within $\lambda\eta_q\rho_i$ of the threshold, and nothing limits their number when scores are densely packed there. \SL{} cannot exceed the length assigned to its last stratum.
+
+Tails matter for batched execution. With padded lists, the work of a batch is set by its longest list. The average largest count in a batch of 32 is higher for CSRP than for \GL{} in all 18 settings, by factors of 2.5 to 33, and higher than for \SL{} in 14. At this batch size the savings in the mean are lost unless candidates are gathered without padding.
+
+CSRP also returns fewer complete result sets. Its complete-set rate is never significantly higher than that of an alternative, and it is lower than that of \GL, \SL{} and \CM{} in 7, 13 and 6 settings, by up to 0.080. Equal average recall can arise from many queries with one missing neighbor or from a few queries with several. \GL{} answers most queries perfectly and concentrates its errors in the upper deciles. CSRP spreads the same loss more evenly. Which is preferable depends on whether an application needs complete sets or uniform service.
+
+\subsection{What the Calibrated Multiplier Shows}
+
+The mean selected value of $\lambda$ without filters is 0.291 on DBpedia, 0.363 on arXiv and 0.440 on CLIP at a target of 0.95 (Table~\ref{tab:params}). By the argument following Proposition~\ref{prop:csrp}, in each of these runs more than 4.9\% of the true neighbors of the calibration queries have a residual cosine that exceeds a value within 0.005 of the selected $\lambda$. For two independent random directions in $d-r$ dimensions the cosine has mean zero and standard deviation $1/\sqrt{d-r}$, which is 0.026 for the residual space of DBpedia and 0.038 for those of arXiv and CLIP. The selected values are 10 to 12 times as large. The residuals of true neighbors are far from random with respect to the query, and a margin of a few standard deviations under a random-direction model would miss the recall target. The selected values fall as filters become more selective, to between 0.145 and 0.199 at $\sigma = 0.02$ and the same target. This is the direction one would expect, since the ten best items of a smaller active set are less extreme.
+
+\subsection{Resolution of the Baseline}
+\label{sec:grid}
+
+We first ran the comparison with list lengths restricted to a grid of 33 values. In that form CSRP needed fewer candidates than the single list length in 11 of 18 settings. With all integers available, the number fell to 8. Three of the apparent wins came from the distance between neighboring grid points. A baseline tuned on a coarse grid can thus overstate the merit of a method whose parameter is continuous.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Choosing a Rule}
+
+The two adaptive schemes suit different conditions. \SL{} is easy to add to an existing two-stage scan. It needs the residual norm of the query, four boundaries and five list lengths, and no change to the index. The length of each list is known before the first stage ends, so queries of the same stratum can be batched without padding, and Proposition~\ref{prop:strat} guarantees the recall of each stratum. We regard it as the better default. CSRP needs fewer candidates on average when filters are selective and residual norms vary widely, as on arXiv and CLIP. It is worth considering when candidates are fetched individually, so that the mean count determines the cost and the tail does not dominate.
+
+The two ideas can be combined. A cap on the number of candidates, calibrated jointly with $\lambda$, would limit the tail of CSRP, and strata defined on $\eta_q$ would give it the conditional guarantee it lacks. We have not evaluated such combinations.
+
+\subsection{Limitations}
+\label{sec:limits}
+
+\paragraph{Latency.} We did not time CSRP, \SL{} or \CM. Without padding, candidate counts determine how much memory the second stage reads, but they do not capture the cost of evaluating the rule, of selecting a variable number of items, or of padding. We make no claim that CSRP is faster than any baseline.
+
+\paragraph{Queries.} Test queries come from the same distribution as the database, which is favorable to all calibrated methods. User queries often follow a different distribution~\cite{jaiswal2022ood}. The guarantees do not cover a shift between calibration and use, and extensions beyond exchangeability~\cite{barber2023beyond} would be needed.
+
+\paragraph{Scope.} We fixed $k$, $r$ and $k_0$, and we used collections of 100,000 to 190,000 vectors on a single GPU. The real collections have unit norm, so they do not exercise the case in which item norms vary. The filters are independent of the vectors, whereas predicates in practice are often correlated with content. We did not compare with ConANN or other calibrated index structures.
+
+\paragraph{Order of the experiments.} The alternatives in Section~\ref{sec:alternatives} were added after the first comparison described in Section~\ref{sec:grid}, and they were evaluated on the same splits. Their grids and stratum boundaries were fixed before they were run.
+
+\section{Conclusion}
+
+A subspace scan with a single list length serves queries unevenly, and the residual norm of the query identifies those that are served poorly. Scaling a Cauchy--Schwarz margin by a conformally calibrated factor corrects the imbalance and makes better use of candidates than a constant margin does. Most of the correction, however, comes from knowing the residual norm of the query and not from the finer adaptation to each pair of query and item. Five calibrated list lengths capture most of it, with a guarantee for each stratum and without the long tail. We suggest stratified list lengths as the baseline that future adaptive pruning rules should be measured against. Two steps remain before CSRP could be recommended in practice: an implementation that gathers candidates without padding, with measured latency, and an evaluation on real user queries.
+
+\begin{acks}
+Generative AI tools were used in this work. An assistant in the Antigravity IDE wrote most of the experiment code and ran the experiments under the author's direction. Claude (Anthropic) was used to review the code, to recompute the reported statistics and to draft and edit the manuscript. The author is responsible for the content.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\appendix
+
+\section{Numerical Details}
+\label{app:numerics}
+
+Coordinates are stored as $\tilde c_i = \mathrm{fl}_{16}(U^\top x_i)$, and the first stage computes $\tilde s_i = \mathrm{fl}_{16}(\ip{\tilde q_c}{\tilde c_i})$ with $\tilde q_c = \mathrm{fl}_{16}(U^\top q)$. Residual norms are measured against the rounded coordinates, $\tilde\rho_i = \norm{x_i - U\tilde c_i}$ and $\eta_q = \norm{q - U\tilde q_c}$, in single precision. The index stores the inflated value
+\[
+\rho_i^{+} = (1 + 10^{-4})\max\bigl(\tilde\rho_i,\ \mathrm{fl}_{16}(\tilde\rho_i)\bigr) + 10^{-6}.
+\]
+An active item is retained if it is a seed or if
+\[
+\tilde s_i + \lambda\,\eta_q\,\rho_i^{+} + 2.5\times 10^{-3}\,\norm{\tilde q_c}\,\norm{\tilde c_i} \;\ge\; \tau(q) - 10^{-6}.
+\]
+The third term allows for rounding in the half-precision inner product. It is about five times the unit round-off of half precision ($2^{-11}$), relative to $\norm{\tilde q_c}\norm{\tilde c_i}$. This is an engineering choice and not a worst-case bound for an inner product of length 64, so we tested it. Over 61,440 test queries (four collections, three selectivities, five seeds), the first stage at $\lambda = 1$ retained every true neighbor. \CM{} uses the same allowance. Second-stage scores are computed in single precision and ground truth in double precision, with exact ties at the $k$-th score counted as correct. In the test just mentioned one neighbor was lost in the second stage, to an item whose score differs by less than the resolution of single precision.
+
+\section{Additional Tables}
+\label{app:tables}
+
+Table~\ref{tab:synth} gives the results on the synthetic collection. Its leading 64 directions carry 96.7\% of the squared norm, and the ten nearest neighbors are almost always among the first dozen items by subspace score. Both margin rules select a margin of zero and return their 32 seeds, while the list-length rules need 10 to 13 candidates. The seed set is a fixed overhead in this case. Table~\ref{tab:params} lists the calibrated parameters, and Table~\ref{tab:tailtable} gives the complete-set rates and the distribution of candidate counts.
+
+\begin{table}[h]
+\caption{Synthetic collection: recall at 10 and mean number of candidates (five-seed means).}
+\label{tab:synth}
+\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}cc rr rr rr rr@{}}
+\toprule
+ & & \multicolumn{2}{c}{CSRP} & \multicolumn{2}{c}{\GL} & \multicolumn{2}{c}{\SL} & \multicolumn{2}{c}{\CM} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(l){9-10}
+$\sigma$ & Target & Rec. & Cand. & Rec. & Cand. & Rec. & Cand. & Rec. & Cand. \\
+\midrule
+\tablebody{synthetic}
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{table*}[t]
+\caption{Calibrated parameters, averaged over five seeds. $L_1$ to $L_5$ are the list lengths of \SL{} from the smallest to the largest residual norms.}
+\label{tab:params}
+\footnotesize
+\begin{tabular}{@{}lcc rrr rrrrr@{}}
+\toprule
+ & & & CSRP & \CM & \GL & \multicolumn{5}{c}{\SL} \\
+\cmidrule(lr){4-4}\cmidrule(lr){5-5}\cmidrule(lr){6-6}\cmidrule(l){7-11}
+Collection & $\sigma$ & Target & $\lambda$ & $m$ & $L$ & $L_1$ & $L_2$ & $L_3$ & $L_4$ & $L_5$ \\
+\midrule
+\tablebody{parameters}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\caption{Complete-set rate and distribution of the number of candidates: median, 99th percentile (P99), and average maximum in a batch of 32 queries (B32). For \GL{} all three equal the list length in Table~\ref{tab:params}. Values are five-seed means.}
+\label{tab:tailtable}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lcc rrrr rrr rrr rrr@{}}
+\toprule
+ & & & \multicolumn{4}{c}{Complete-set rate} & \multicolumn{3}{c}{CSRP} & \multicolumn{3}{c}{\SL} & \multicolumn{3}{c}{\CM} \\
+\cmidrule(lr){4-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}\cmidrule(l){14-16}
+Collection & $\sigma$ & Target & CSRP & \GL & \SL & Const. & Median & P99 & B32 & Median & P99 & B32 & Median & P99 & B32 \\
+\midrule
+\tablebody{tails}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Reproducibility}
+\label{app:repro}
+
+The repository contains the configuration files, the per-seed results and the scripts for every table and figure. Each result file records SHA-256 digests of the configuration, the source code and the data. The methods appear there under longer names: \GL{} is \texttt{PCA-TopL-CRC-AnyL}, \SL{} is \texttt{PCA-TopL-EtaBin} and \CM{} is \texttt{Constant-margin}. The script \path{scripts/build_paper_assets.py} regenerates the tables and figures from the stored results without a GPU.
+
+The embeddings are public data sets on the Hugging Face Hub. DBpedia is the first three of 26 files of \path{Qdrant/dbpedia-entities-openai3-text-embedding-3-large-1536-1M}, arXiv is the first four files of \path{Qdrant/arxiv-titles-instructorxl-embeddings}, and CLIP is two files (\path{1.npy} and \path{10.npy}) of \path{mitermix/mj5-clip-l-14-oai-embeddings}. The synthetic collection has 128 clusters and is produced by a generator in the repository.
+
+\end{document}

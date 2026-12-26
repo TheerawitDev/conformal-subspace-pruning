@@ -2,11 +2,12 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](requirements.txt)
+[![Paper](https://img.shields.io/badge/paper-PDF-b31b1b.svg)](manuscript/paper.pdf)
 [![Technical report](https://img.shields.io/badge/technical%20report-read-informational.svg)](manuscript/report.md)
 
-Code, results and [technical report](manuscript/report.md) for a study of calibrated
-candidate pruning in exact-scan and predicate-filtered maximum inner product search (MIPS)
-on a single GPU.
+Code, results and [paper](manuscript/paper.pdf) for a study of calibrated candidate pruning
+in exact-scan and predicate-filtered maximum inner product search (MIPS) on a single GPU.
+The longer [technical report](manuscript/report.md) lists the source file of every number.
 
 Two-stage vector search scores every item in a small subspace and re-ranks only the best
 candidates. With one candidate budget for all queries, average recall can hide a group of
@@ -31,7 +32,7 @@ and then tests how much of its benefit simpler methods can reach.
 search, target 0.95, mean of five seeds with 95% t intervals.*
 
 > **Scope.** CSRP was evaluated for recall and candidate counts. Its latency was not
-> measured, so no speed claim is made. The report has not been peer reviewed.
+> measured, so no speed claim is made. The paper is a preprint and has not been peer reviewed.
 
 **Contents:** [Method](#proposed-approach) · [Protocol](#experimental-protocol) ·
 [Reproducing](#reproducing-the-baselines) · [Baseline results](#baseline-results) ·
@@ -341,7 +342,7 @@ intervals. The remaining settings are inconclusive.
   11th exact scores are closest. This definition does not use $\eta_q$, and CSRP shows no
   consistent gain on it.
 - **Residual term.** Compared with a constant margin, the term $\eta_q \rho_i$ lowers the
-  mean candidate count in 11 settings, by 13% to 43%, and raises it in none. It also
+  mean candidate count in 11 settings, by 13% to 42%, and raises it in none. It also
   lowers the complete-set rate in 6.
 - **Where candidates are saved.** Against `PCA-TopL-CRC-AnyL`, all 8 settings with fewer
   candidates are filtered. Without a filter, CSRP uses more in 5 of 6 settings, by 38% to
@@ -380,7 +381,7 @@ experiments/
   exp00_baseline.py   Baseline benchmark
   exp01_main.py       CSRP recall and candidate counts (stage A)
   exp01b_baselines.py Stronger calibrated baselines for stage A
-manuscript/           Technical report and bibliography
+manuscript/           Paper, technical report and bibliography
 papers_ref/notes/     Reading notes on related work
 results/              Generated logs, tables and figures
 scripts/              Statistics, tables, figures and number checks
@@ -392,6 +393,17 @@ To rebuild the report figures and check its tables and main numbers against `res
 python scripts/build_figures.py
 python scripts/check_report_numbers.py
 ```
+
+To do the same for the paper, and to compile it with [Tectonic](https://tectonic-typesetting.github.io):
+
+```powershell
+python scripts/build_paper_assets.py
+python scripts/check_paper_numbers.py
+tectonic manuscript/paper.tex
+```
+
+The paper uses shorter method names than the code: Global-L is `PCA-TopL-CRC-AnyL`, Strat-L is
+`PCA-TopL-EtaBin` and Const-margin is `Constant-margin`.
 
 ## Not covered
 

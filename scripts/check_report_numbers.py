@@ -309,7 +309,7 @@ def build_check_entries() -> list[NumberCheckEntry]:
         ),
         (
             "clip_vitl14_768d",
-            "| `clip_vitl14_768d` | Midjourney prompts (`CLIP ViT-L/14`, mitermix) | 768 | 192,317 | 180,000 | $1.000 \\pm 0.000$ | 4.609 | 0.76190 | 0.45457 | 95.919 | 0.56493 |",
+            "| `clip_vitl14_768d` | Midjourney v5 collection, no data card (`CLIP ViT-L/14`, mitermix) | 768 | 192,317 | 180,000 | $1.000 \\pm 0.000$ | 4.609 | 0.76190 | 0.45457 | 95.919 | 0.56493 |",
             768,
             192317,
             180000,
