@@ -2,18 +2,18 @@
 """Deterministic publication figure builder reading ONLY from results/.
 
 Generates PDF and PNG figures in results/figures/:
-  - fig1_recall_by_eta_decile.{pdf,png}:
+  - fig2_recall_by_eta_decile.{pdf,png}:
       Recall@10 by query residual-norm decile (D1..D10) for the four exp01b methods,
       unfiltered (selectivity 1.0), target 0.95 (alpha = 0.05), one panel per real
       dataset, 5-seed mean with 95% Student-t intervals.
-  - fig2_relative_candidate_diff.{pdf,png}:
+  - fig3_relative_candidate_diff.{pdf,png}:
       Relative difference (%) in mean candidates, CSRP minus each of the three exp01b
       baselines across all 18 real-data settings, marking settings whose 95% paired
       Student-t interval includes zero.
-  - fig3_candidates_vs_complete_set.{pdf,png}:
+  - fig4_candidates_vs_complete_set.{pdf,png}:
       Mean candidates per query (log10 scale) against complete-set rate for the four
       exp01b methods across all 18 real-data settings.
-  - fig4_locked_clock_baseline_latency.{pdf,png}:
+  - fig1_locked_clock_baseline_latency.{pdf,png}:
       Locked-clock GPU latency (us/query) of Exact-FP16, INT8-TC-Refine@0.99,
       PCA-TopL@0.95, and PCA-TopL@0.99, unfiltered, batch sizes 8 and 32
       (explicitly noting that CSRP latency was not measured).
@@ -158,8 +158,8 @@ def _save_pdf_and_png(fig: plt.Figure, out_dir: Path, stem: str) -> tuple[Path, 
     return pdf_path, png_path
 
 
-def build_fig1_recall_by_eta_decile(exp01b_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
-    """Fig 1: Recall@10 by eta_q decile (D1..D10), unfiltered, target 0.95, 3 real datasets."""
+def build_fig2_recall_by_eta_decile(exp01b_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
+    """Fig 2: Recall@10 by eta_q decile (D1..D10), unfiltered, target 0.95, 3 real datasets."""
     fig, axes = plt.subplots(1, 3, figsize=(13.2, 4.2), sharey=True)
     deciles = np.arange(1, 11, dtype=np.float64)
     offsets = {
@@ -231,11 +231,11 @@ def build_fig1_recall_by_eta_decile(exp01b_records: list[dict[str, Any]], out_di
         bbox_to_anchor=(0.5, 1.06),
     )
     fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.96))
-    return _save_pdf_and_png(fig, out_dir, "fig1_recall_by_eta_decile")
+    return _save_pdf_and_png(fig, out_dir, "fig2_recall_by_eta_decile")
 
 
-def build_fig2_relative_candidate_diff(exp01b_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
-    """Fig 2: Relative difference (%) in mean candidates (CSRP minus each baseline) across 18 real settings."""
+def build_fig3_relative_candidate_diff(exp01b_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
+    """Fig 3: Relative difference (%) in mean candidates (CSRP minus each baseline) across 18 real settings."""
     fig, axes = plt.subplots(1, 3, figsize=(13.4, 4.9), sharey=True)
     settings: list[tuple[float, float, str]] = [
         (1.00, 0.05, "Unfiltered ($\\sigma=1.0$), target 0.95"),
@@ -356,11 +356,11 @@ def build_fig2_relative_candidate_diff(exp01b_records: list[dict[str, Any]], out
         bbox_to_anchor=(0.5, 1.11),
     )
     fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.95))
-    return _save_pdf_and_png(fig, out_dir, "fig2_relative_candidate_diff")
+    return _save_pdf_and_png(fig, out_dir, "fig3_relative_candidate_diff")
 
 
-def build_fig3_candidates_vs_complete_set(exp01b_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
-    """Fig 3: Mean candidates (log10 scale) vs. complete-set rate across all 18 real-data settings."""
+def build_fig4_candidates_vs_complete_set(exp01b_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
+    """Fig 4: Mean candidates (log10 scale) vs. complete-set rate across all 18 real-data settings."""
     fig, axes = plt.subplots(2, 3, figsize=(13.2, 6.8), sharey="row")
     alphas_targets = [(0.05, "Target Recall@10 = 0.95 ($\\alpha=0.05$)"), (0.01, "Target Recall@10 = 0.99 ($\\alpha=0.01$)")]
     selectivities = [
@@ -466,11 +466,11 @@ def build_fig3_candidates_vs_complete_set(exp01b_records: list[dict[str, Any]], 
         bbox_to_anchor=(0.5, 1.04),
     )
     fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
-    return _save_pdf_and_png(fig, out_dir, "fig3_candidates_vs_complete_set")
+    return _save_pdf_and_png(fig, out_dir, "fig4_candidates_vs_complete_set")
 
 
-def build_fig4_locked_clock_latency(locked_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
-    """Fig 4: Unfiltered locked-clock GPU latency (B=8 and B=32); notes CSRP latency not measured."""
+def build_fig1_locked_clock_latency(locked_records: list[dict[str, Any]], out_dir: Path) -> tuple[Path, Path]:
+    """Fig 1: Unfiltered locked-clock GPU latency (B=8 and B=32); notes CSRP latency not measured."""
     fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.4), sharey=True)
     batch_sizes = [(8, "Unfiltered GPU search, batch size B = 8"), (32, "Unfiltered GPU search, batch size B = 32")]
     x_base = np.arange(len(ALL_DATASETS_SHORT), dtype=np.float64)
@@ -541,7 +541,7 @@ def build_fig4_locked_clock_latency(locked_records: list[dict[str, Any]], out_di
         color="#333333",
     )
     fig.tight_layout(rect=(0.0, 0.02, 1.0, 0.96))
-    return _save_pdf_and_png(fig, out_dir, "fig4_locked_clock_baseline_latency")
+    return _save_pdf_and_png(fig, out_dir, "fig1_locked_clock_baseline_latency")
 
 
 def generate_all_figures(results_dir: Path | None = None, out_dir: Path | None = None) -> list[Path]:
@@ -565,10 +565,10 @@ def generate_all_figures(results_dir: Path | None = None, out_dir: Path | None =
 
     written: list[Path] = []
     for pair in (
-        build_fig1_recall_by_eta_decile(exp01b_records, fig_dir),
-        build_fig2_relative_candidate_diff(exp01b_records, fig_dir),
-        build_fig3_candidates_vs_complete_set(exp01b_records, fig_dir),
-        build_fig4_locked_clock_latency(locked_records, fig_dir),
+        build_fig2_recall_by_eta_decile(exp01b_records, fig_dir),
+        build_fig3_relative_candidate_diff(exp01b_records, fig_dir),
+        build_fig4_candidates_vs_complete_set(exp01b_records, fig_dir),
+        build_fig1_locked_clock_latency(locked_records, fig_dir),
     ):
         written.extend(pair)
     return written

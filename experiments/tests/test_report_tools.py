@@ -54,14 +54,14 @@ def test_generate_all_figures_determinism_and_file_headers(tmp_path: Path) -> No
     written2 = generate_all_figures(results_dir=DEFAULT_RESULTS_DIR, out_dir=out2)
 
     expected_names = {
-        "fig1_recall_by_eta_decile.pdf",
-        "fig1_recall_by_eta_decile.png",
-        "fig2_relative_candidate_diff.pdf",
-        "fig2_relative_candidate_diff.png",
-        "fig3_candidates_vs_complete_set.pdf",
-        "fig3_candidates_vs_complete_set.png",
-        "fig4_locked_clock_baseline_latency.pdf",
-        "fig4_locked_clock_baseline_latency.png",
+        "fig2_recall_by_eta_decile.pdf",
+        "fig2_recall_by_eta_decile.png",
+        "fig3_relative_candidate_diff.pdf",
+        "fig3_relative_candidate_diff.png",
+        "fig4_candidates_vs_complete_set.pdf",
+        "fig4_candidates_vs_complete_set.png",
+        "fig1_locked_clock_baseline_latency.pdf",
+        "fig1_locked_clock_baseline_latency.png",
     }
     assert {p.name for p in written1} == expected_names
     assert {p.name for p in written2} == expected_names
@@ -106,15 +106,15 @@ def test_check_report_numbers_detects_mutated_number_and_calculation_mismatch(tm
     # 1. Mutate a number directly inside the report text -> quoted sentence no longer matches report
     original_text = load_report_text(DEFAULT_REPORT_PATH)
     mutated_report = tmp_path / "report_mutated_num.md"
-    assert "`42.5%`" in original_text
-    mutated_text = original_text.replace("`42.5%`", "`49.5%`", 1)
+    assert "42.5%" in original_text
+    mutated_text = original_text.replace("42.5%", "49.5%", 1)
     mutated_report.write_text(mutated_text, encoding="utf-8")
     assert check_numbers_main(["--report", str(mutated_report), "--results-dir", str(DEFAULT_RESULTS_DIR)]) == 1
 
     # 2. Even if quoted_sentence matches the mutated report text, recomputation from results/ must reject 49.5%
     bad_quote = (
         "Across 18 real-embedding settings on DBpedia, arXiv, and CLIP over five seeds, "
-        "scaling by $\\eta_q \\rho_i$ lowers mean candidates in 11 of 18 settings (`13.1%` to `49.5%`) "
+        "scaling by $\\eta_q \\rho_i$ lowers mean candidates in 11 of 18 settings (13.1% to 49.5%) "
         "relative to a calibrated constant margin and raises recall on the largest-residual decile in all 18."
     )
     assert bad_quote in mutated_text

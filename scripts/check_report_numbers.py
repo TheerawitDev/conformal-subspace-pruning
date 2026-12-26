@@ -163,7 +163,7 @@ def build_check_entries() -> list[NumberCheckEntry]:
     # --- Abstract & Introduction claims ---
     q_abs_cm = (
         "Across 18 real-embedding settings on DBpedia, arXiv, and CLIP over five seeds, "
-        "scaling by $\\eta_q \\rho_i$ lowers mean candidates in 11 of 18 settings (`13.1%` to `42.5%`) "
+        "scaling by $\\eta_q \\rho_i$ lowers mean candidates in 11 of 18 settings (13.1% to 42.5%) "
         "relative to a calibrated constant margin and raises recall on the largest-residual decile in all 18."
     )
     add(
@@ -225,7 +225,7 @@ def build_check_entries() -> list[NumberCheckEntry]:
     q_intro_cs = (
         "Bounding $\\cos\\theta_\\perp(q, x_i) \\le 1$ deterministically via Cauchy-Schwarz (`CS-Exact`) "
         "avoids neighbor loss completely, yet spherical concentration in $d - r \\ge 704$ dimensions makes "
-        "the worst-case envelope $\\eta_q \\rho_i$ so loose that `CS-Exact` retains `19.9%` to `97.8%` of "
+        "the worst-case envelope $\\eta_q \\rho_i$ so loose that `CS-Exact` retains 19.9% to 97.8% of "
         "real embedding corpora in unfiltered search (`results/raw/exp00_baseline.json`)."
     )
     add(
@@ -415,10 +415,10 @@ def build_check_entries() -> list[NumberCheckEntry]:
         )
 
     q_spec_prose = (
-        "Uncentered effective ranks on arXiv (`3.170`) and CLIP (`4.609`) look small because a shared "
-        "mean vector holds `55.88%` (`0.55883`) of total energy on arXiv and `45.46%` (`0.45457`) on CLIP; "
-        "centering raises their effective ranks to `110.483` and `95.919` and lowers top-64 energy from "
-        "`80.12%` and `76.19%` to `55.24%` and `56.49%`."
+        "Uncentered effective ranks on arXiv (3.170) and CLIP (4.609) look small because a shared "
+        "mean vector holds 55.88% (0.55883) of total energy on arXiv and 45.46% (0.45457) on CLIP; "
+        "centering raises their effective ranks to 110.483 and 95.919 and lowers top-64 energy from "
+        "80.12% and 76.19% to 55.24% and 56.49%."
     )
     add(
         q_spec_prose,
@@ -443,20 +443,20 @@ def build_check_entries() -> list[NumberCheckEntry]:
 
     # --- exp00 locked telemetry, forensics, Table 2, and latency claims ---
     q_exp00_tel = (
-        "Across `944` locked-clock baseline records (`971` attempts), accepted GPU runs held "
-        "`1,980 / 8,001 MHz` with `0` low-clock events (`49–73 °C`, max `90.48 W`); `22` of `24` "
-        "high-IQR runs recovered on retry, leaving `2` of `944` unstable (`dbpedia_openai_1536d` "
-        "seed `42`, $\\sigma = 0.10, B = 8$ on `Exact-FP16` at `0.212` relative IQR and `RP-TopL@0.95` "
-        "at `0.217`; `results/tables/exp00_baseline_locked_summary.json`)."
+        "Across 944 locked-clock baseline records (971 attempts), accepted GPU runs held "
+        "1,980 / 8,001 MHz with 0 low-clock events (49–73 °C, max 90.48 W); 22 of 24 "
+        "high-IQR runs recovered on retry, leaving 2 of 944 unstable (`dbpedia_openai_1536d` "
+        "seed 42, $\\sigma = 0.10, B = 8$ on `Exact-FP16` at 0.212 relative IQR and `RP-TopL@0.95` "
+        "at 0.217; `results/tables/exp00_baseline_locked_summary.json`)."
     )
     add(
         q_exp00_tel,
         "raw/exp00_baseline_locked.json",
         "Total primary records in exp00_baseline_locked.json",
         944,
-        "`944`",
+        "944",
         lambda b: len(b["raw/exp00_baseline_locked.json"]["raw_records"]),
-        lambda v: f"`{int(v)}`",
+        lambda v: f"{int(v)}",
         0.0,
     )
     add(
@@ -464,9 +464,9 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "raw/exp00_baseline_locked.json",
         "Total timing attempts in exp00_baseline_locked.json",
         971,
-        "`971`",
+        "971",
         lambda b: len(b["raw/exp00_baseline_locked.json"]["all_timing_attempts"]),
-        lambda v: f"`{int(v)}`",
+        lambda v: f"{int(v)}",
         0.0,
     )
     add(
@@ -484,28 +484,28 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "tables/exp00_baseline_locked_summary.json",
         "Unstable record count after retries in exp00_baseline_locked",
         2,
-        "`2` of `944`",
+        "2 of 944",
         lambda b: int(b["tables/exp00_baseline_locked_summary.json"]["telemetry_and_calibration_overview"]["unstable_record_count"]),
-        lambda v: f"`{int(v)}` of `944`",
+        lambda v: f"{int(v)} of 944",
         0.0,
     )
 
     q_exp00_for = (
         "Against `float64` ground truth, `results/raw/exp00_baseline_locked_fp32_forensics.json` "
-        "logged `5` single-neighbor `float32` boundary swaps: `1` on `CS-Exact` (`dbpedia_openai_1536d` "
-        "seed `44`, $\\sigma = 0.10$, query `757`, where Stage 1 kept the neighbor at `0.8157 > 0.2380` "
-        "and Stage-2 `float32` rounding swapped a `0.18`-ULP tie) and `4` on `Exact-FP32` "
-        "(`arxiv_instructorxl_768d` seed `45` query `570` at `2.01` ULPs; `synth_aniso_1024d` seeds "
-        "`42, 45` at `4.57` and `6.54` ULPs), confirming zero Stage-1 pruning errors in `CS-Exact`."
+        "logged 5 single-neighbor `float32` boundary swaps: 1 on `CS-Exact` (`dbpedia_openai_1536d` "
+        "seed 44, $\\sigma = 0.10$, query 757, where Stage 1 kept the neighbor at 0.8157 > 0.2380 "
+        "and Stage-2 `float32` rounding swapped a 0.18-ULP tie) and 4 on `Exact-FP32` "
+        "(`arxiv_instructorxl_768d` seed 45 query 570 at 2.01 ULPs; `synth_aniso_1024d` seeds "
+        "42, 45 at 4.57 and 6.54 ULPs), confirming zero Stage-1 pruning errors in `CS-Exact`."
     )
     add(
         q_exp00_for,
         "raw/exp00_baseline_locked_fp32_forensics.json",
         "Total exact-method float32 vs float64 ULP discrepancy events",
         5,
-        "`5` single-neighbor",
+        "5 single-neighbor",
         lambda b: int(b["raw/exp00_baseline_locked_fp32_forensics.json"]["total_exact_method_discrepancy_events"]),
-        lambda v: f"`{int(v)}` single-neighbor",
+        lambda v: f"{int(v)} single-neighbor",
         0.0,
     )
     add(
@@ -590,9 +590,9 @@ def build_check_entries() -> list[NumberCheckEntry]:
             )
 
     q_cs_slow = (
-        "`CS-Exact` keeps `97.8%` of DBpedia (`97,815.0` vectors), `48.1%` of arXiv (`91,359.0`), "
-        "and `19.9%` of CLIP (`35,835.2`), running `30.8x` to `155.4x` slower than `Exact-FP16` "
-        "(`174.4–186.0` µs/q at $B = 8$; `51.0–53.1` µs/q at $B = 32$, with `0.9924–0.9980` "
+        "`CS-Exact` keeps 97.8% of DBpedia (97,815.0 vectors), 48.1% of arXiv (91,359.0), "
+        "and 19.9% of CLIP (35,835.2), running 30.8x to 155.4x slower than `Exact-FP16` "
+        "(174.4–186.0 µs/q at $B = 8$; 51.0–53.1 µs/q at $B = 32$, with 0.9924–0.9980 "
         "mean recall)."
     )
     add(
@@ -660,9 +660,9 @@ def build_check_entries() -> list[NumberCheckEntry]:
 
     q_filt_speedup = (
         "Under predicate filters ($\\sigma \\in \\{0.10, 0.02\\}$ at GPU $B = 8$), active sets shrink and "
-        "`PCA-TopL@0.99` is faster than `Exact-FP16` in every setting by `1.19x` (`1.1857x`, arXiv "
-        "$\\sigma = 0.02$) to `1.66x` (`1.6569x`, synthetic $\\sigma = 0.02$; `1.19x` to `1.28x` on real "
-        "data, remaining faster on the 4 clean DBpedia $\\sigma = 0.10$ seeds `[-60.4, -19.3]` µs/q)."
+        "`PCA-TopL@0.99` is faster than `Exact-FP16` in every setting by 1.19x (1.1857x, arXiv "
+        "$\\sigma = 0.02$) to 1.66x (1.6569x, synthetic $\\sigma = 0.02$; 1.19x to 1.28x on real "
+        "data, remaining faster on the 4 clean DBpedia $\\sigma = 0.10$ seeds [-60.4, -19.3] µs/q)."
     )
     add(
         q_filt_speedup,
@@ -703,23 +703,23 @@ def build_check_entries() -> list[NumberCheckEntry]:
 
     # --- Stage A (raw/exp01_csrp_stage_a.json & raw/exp01_l_grid_check.json) ---
     q_s1_cal = (
-        "Five-seed mean test `Recall@10` reached at least `0.9508` ($\\alpha = 0.05$) and `0.9909` "
+        "Five-seed mean test `Recall@10` reached at least 0.9508 ($\\alpha = 0.05$) and 0.9909 "
         "($\\alpha = 0.01$) in every setting; consistent with CRC's marginal expectation over calibration "
-        "and test draws, single seeds landed below target in `11` of `60` runs at `0.95` (lowest `0.9433`) "
-        "and `8` of `60` at `0.99` (lowest `0.9892`)."
+        "and test draws, single seeds landed below target in 11 of 60 runs at 0.95 (lowest 0.9433) "
+        "and 8 of 60 at 0.99 (lowest 0.9892)."
     )
     add(
         q_s1_cal,
         "raw/exp01_csrp_stage_a.json",
         "Count of 60 Stage-A CSRP seed runs at alpha=0.05 with test mean_recall < 0.95",
         11,
-        "`11` of `60`",
+        "11 of 60",
         lambda b: sum(
             1
             for r in b["raw/exp01_csrp_stage_a.json"]["raw_records"]
             if r["method"].startswith("CSRP@") and abs(float(r["alpha"]) - 0.05) < 1e-6 and float(r["mean_recall"]) < 0.95
         ),
-        lambda v: f"`{int(v)}` of `60`",
+        lambda v: f"{int(v)} of 60",
         0.0,
     )
     add(
@@ -741,13 +741,13 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "raw/exp01_csrp_stage_a.json",
         "Count of 60 Stage-A CSRP seed runs at alpha=0.01 with test mean_recall < 0.99",
         8,
-        "`8` of `60`",
+        "8 of 60",
         lambda b: sum(
             1
             for r in b["raw/exp01_csrp_stage_a.json"]["raw_records"]
             if r["method"].startswith("CSRP@") and abs(float(r["alpha"]) - 0.01) < 1e-6 and float(r["mean_recall"]) < 0.99
         ),
-        lambda v: f"`{int(v)}` of `60`",
+        lambda v: f"{int(v)} of 60",
         0.0,
     )
     add(
@@ -766,9 +766,9 @@ def build_check_entries() -> list[NumberCheckEntry]:
     )
 
     q_s1_tallies = (
-        "Against Stage A's 33-budget `PCA-TopL-CRC`, `CSRP` raised `D10` recall in `18/18` real settings "
-        "(`+0.0179` to `+0.1763`), lowered `complete_set_rate` in `12/18` (by up to `-0.1080`, higher in "
-        "`0`), and used fewer mean candidates in `11/18`."
+        "Against Stage A's 33-budget `PCA-TopL-CRC`, `CSRP` raised `D10` recall in 18/18 real settings "
+        "(+0.0179 to +0.1763), lowered `complete_set_rate` in 12/18 (by up to -0.1080, higher in "
+        "0), and used fewer mean candidates in 11/18."
     )
     add(
         q_s1_tallies,
@@ -803,7 +803,7 @@ def build_check_entries() -> list[NumberCheckEntry]:
 
     q_s1_grid = (
         "A post-hoc Stage-1 rank check (`results/raw/exp01_l_grid_check.json`, accurate within "
-        "`0.00049` mean recall) showed that `3` of those `11` candidate wins came from coarse "
+        "0.00049 mean recall) showed that 3 of those 11 candidate wins came from coarse "
         "33-grid jumps, motivating `exp01b`."
     )
     add(
@@ -890,22 +890,22 @@ def build_check_entries() -> list[NumberCheckEntry]:
 
     # --- exp01b prose numbers, worse ledger, Discussion, and Limitations ---
     q_etabin_bins = (
-        "In `exp01b` (`results/raw/exp01b_baselines.json`, Table 3 and Table 4), all `600` bin "
-        "calibrations of `PCA-TopL-EtaBin` (`166` to `230` calibration queries per bin) qualified "
-        "with `0` uncalibrated bins."
+        "In `exp01b` (`results/raw/exp01b_baselines.json`, Table 3 and Table 4), all 600 bin "
+        "calibrations of `PCA-TopL-EtaBin` (166 to 230 calibration queries per bin) qualified "
+        "with 0 uncalibrated bins."
     )
     add(
         q_etabin_bins,
         "raw/exp01b_baselines.json",
         "Total qualified EtaBin bin calibrations across 120 EtaBin records (5 bins each)",
         600,
-        "`600`",
+        "600",
         lambda b: sum(
             sum(1 for q in r["eta_bin_qualified"] if q)
             for r in b["raw/exp01b_baselines.json"]["raw_records"]
             if r["method_family"] == "PCA-TopL-EtaBin"
         ),
-        lambda v: f"`{int(v)}`",
+        lambda v: f"{int(v)}",
         0.0,
     )
     add(
@@ -913,13 +913,13 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "raw/exp01b_baselines.json",
         "Minimum calibration bin sample size across all 600 EtaBin bins",
         166,
-        "`166`",
+        "166",
         lambda b: min(
             min(int(c) for c in r["eta_bin_cal_sizes"])
             for r in b["raw/exp01b_baselines.json"]["raw_records"]
             if r["method_family"] == "PCA-TopL-EtaBin"
         ),
-        lambda v: f"`{int(v)}`",
+        lambda v: f"{int(v)}",
         0.0,
     )
     add(
@@ -927,21 +927,21 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "raw/exp01b_baselines.json",
         "Maximum calibration bin sample size across all 600 EtaBin bins",
         230,
-        "`230`",
+        "230",
         lambda b: max(
             max(int(c) for c in r["eta_bin_cal_sizes"])
             for r in b["raw/exp01b_baselines.json"]["raw_records"]
             if r["method_family"] == "PCA-TopL-EtaBin"
         ),
-        lambda v: f"`{int(v)}`",
+        lambda v: f"{int(v)}",
         0.0,
     )
 
     q_cm_prose = (
         "Against `Constant-margin`, `CSRP`'s $\\eta_q \\rho_i^{\\text{hi}}$ scaling lowers `cand_mean` "
-        "in `11` of `18` real settings by `13.1%` to `42.5%` (more in `0`, `7` inconclusive), lowers "
-        "`cand_median` in `18/18` (`8.5%` to `90.3%`), and lifts `D10` recall in `18/18` (`+0.0085` to "
-        "`+0.1291`; Figure 1 and Figure 2)."
+        "in 11 of 18 real settings by 13.1% to 42.5% (more in 0, 7 inconclusive), lowers "
+        "`cand_median` in 18/18 (8.5% to 90.3%), and lifts `D10` recall in 18/18 (+0.0085 to "
+        "+0.1291; Figure 2 and Figure 3)."
     )
     add(
         q_cm_prose,
@@ -965,10 +965,10 @@ def build_check_entries() -> list[NumberCheckEntry]:
     )
 
     q_anyl_prose = (
-        "Against integer-budget `PCA-TopL-CRC-AnyL`, `CSRP` remains higher on `D10` in `18/18` "
-        "settings (`+0.0268` to `+0.1897`), yet its `8` `cand_mean` wins (`-9.9%` to `-57.5%`) are "
-        "all filtered ($\\sigma \\in \\{0.10, 0.02\\}$); in unfiltered search, `CSRP` uses `+37.6%` "
-        "to `+214.4%` more mean candidates in `5` of `6` settings (`1` inconclusive, plus `+20.0%` "
+        "Against integer-budget `PCA-TopL-CRC-AnyL`, `CSRP` remains higher on `D10` in 18/18 "
+        "settings (+0.0268 to +0.1897), yet its 8 `cand_mean` wins (-9.9% to -57.5%) are "
+        "all filtered ($\\sigma \\in \\{0.10, 0.02\\}$); in unfiltered search, `CSRP` uses +37.6% "
+        "to +214.4% more mean candidates in 5 of 6 settings (1 inconclusive, plus +20.0% "
         "on DBpedia $\\sigma = 0.10, \\alpha = 0.05$)."
     )
     add(
@@ -1014,18 +1014,18 @@ def build_check_entries() -> list[NumberCheckEntry]:
 
     q_etabin_prose = (
         "Giving standard PCA five $\\eta_q$-range budgets (`PCA-TopL-EtaBin`) closes most of the `D10` "
-        "gap: at target `0.99`, all `9` real-data `D10` comparisons with `CSRP` are inconclusive "
-        "(`0.9866–0.9934` vs. `0.9876–0.9953`), and at target `0.95`, `CSRP` stays higher in `5` of `9` "
-        "settings (`+0.0132` to `+0.0517`, `4` inconclusive)."
+        "gap: at target 0.99, all 9 real-data `D10` comparisons with `CSRP` are inconclusive "
+        "(0.9866–0.9934 vs. 0.9876–0.9953), and at target 0.95, `CSRP` stays higher in 5 of 9 "
+        "settings (+0.0132 to +0.0517, 4 inconclusive)."
     )
     add(
         q_etabin_prose,
         "raw/exp01b_baselines.json",
         "Count of 9 real settings at alpha=0.01 where CSRP vs PCA-TopL-EtaBin D10 95% t-CI includes 0",
         9,
-        "all `9`",
+        "all 9",
         lambda b: _exp01b_real18_tally(b, "PCA-TopL-EtaBin", "eta_decile_10_recall", alpha_filter=0.01)[2],
-        lambda v: f"all `{int(v)}`",
+        lambda v: f"all {int(v)}",
         0.0,
     )
     add(
@@ -1033,25 +1033,25 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "raw/exp01b_baselines.json",
         "Count of 9 real settings at alpha=0.05 where CSRP minus PCA-TopL-EtaBin D10 95% t-CI > 0",
         5,
-        "`5` of `9`",
+        "5 of 9",
         lambda b: _exp01b_real18_tally(b, "PCA-TopL-EtaBin", "eta_decile_10_recall", alpha_filter=0.05)[0],
-        lambda v: f"`{int(v)}` of `9`",
+        lambda v: f"{int(v)} of 9",
         0.0,
     )
 
     q_worse_hdr = (
-        "Across all `24` settings and `18` metrics per baseline, "
-        "`results/tables/exp01b_baselines_summary.json` records `489` cells where `CSRP` is worse "
-        "with 95% confidence intervals excluding zero (`690` negative point-estimate cells)."
+        "Across all 24 settings and 18 metrics per baseline, "
+        "`results/tables/exp01b_baselines_summary.json` records 489 cells where `CSRP` is worse "
+        "with 95% confidence intervals excluding zero (690 negative point-estimate cells)."
     )
     add(
         q_worse_hdr,
         "tables/exp01b_baselines_summary.json",
         "Count of cells in csrp_worse_ledger_ci95_excludes_zero",
         489,
-        "`489`",
+        "489",
         lambda b: len(b["tables/exp01b_baselines_summary.json"]["csrp_worse_ledger_ci95_excludes_zero"]),
-        lambda v: f"`{int(v)}`",
+        lambda v: f"{int(v)}",
         0.0,
     )
     add(
@@ -1059,18 +1059,18 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "tables/exp01b_baselines_summary.json",
         "Count of cells in csrp_worse_ledger_all",
         690,
-        "`690`",
+        "690",
         lambda b: len(b["tables/exp01b_baselines_summary.json"]["csrp_worse_ledger_all"]),
-        lambda v: f"`{int(v)}`",
+        lambda v: f"{int(v)}",
         0.0,
     )
 
     q_gap_corr = (
         "On hard queries defined without $\\eta_q$ (`gap_hard_decile_recall`, smallest $s_{(10)}^\\star - s_{(11)}^\\star$), "
-        "Spearman correlation between $\\eta_q$ and score gap is `-0.049` to `+0.150` (`7.2%` to `12.0%` "
-        "overlap with `D10`), and `CSRP` shows no consistent gain: `2` higher / `1` lower vs. `AnyL`, "
-        "`0` higher / `3` lower vs. `EtaBin`, and `0` higher / `3` lower vs. `Constant-margin` "
-        "(remaining `15` inconclusive)."
+        "Spearman correlation between $\\eta_q$ and score gap is -0.049 to +0.150 (7.2% to 12.0% "
+        "overlap with `D10`), and `CSRP` shows no consistent gain: 2 higher / 1 lower vs. `AnyL`, "
+        "0 higher / 3 lower vs. `EtaBin`, and 0 higher / 3 lower vs. `Constant-margin` "
+        "(remaining 15 inconclusive)."
     )
     add(
         q_gap_corr,
@@ -1102,11 +1102,11 @@ def build_check_entries() -> list[NumberCheckEntry]:
     )
 
     q_p99_tail = (
-        "Most severely for batched execution, heavy right tails (`cand_p99` up to `117,984.1` on CLIP) "
-        "make `CSRP` worse on `cand_p99` (`18/18` vs. `AnyL`, `14/18` vs. `EtaBin`, `17/18` vs. "
-        "`Constant-margin`), `batch8_max_mean` (`18/18` vs. `AnyL`, `9/18` vs. `EtaBin`, `10/18` vs. "
-        "`Constant-margin`), and `batch32_max_mean` (`18/18` vs. `AnyL`, `14/18` vs. `EtaBin`, "
-        "`16/18` vs. `Constant-margin`)."
+        "Most severely for batched execution, heavy right tails (`cand_p99` up to 117,984.1 on CLIP) "
+        "make `CSRP` worse on `cand_p99` (18/18 vs. `AnyL`, 14/18 vs. `EtaBin`, 17/18 vs. "
+        "`Constant-margin`), `batch8_max_mean` (18/18 vs. `AnyL`, 9/18 vs. `EtaBin`, 10/18 vs. "
+        "`Constant-margin`), and `batch32_max_mean` (18/18 vs. `AnyL`, 14/18 vs. `EtaBin`, "
+        "16/18 vs. `Constant-margin`)."
     )
     add(
         q_p99_tail,
@@ -1124,9 +1124,9 @@ def build_check_entries() -> list[NumberCheckEntry]:
     )
 
     q_disc_bins = (
-        "Assigning five ascending budgets $L_1 < \\dots < L_5$ (`[72, 191, 411, 893, 5029]` on "
-        "unfiltered CLIP at $\\alpha = 0.05$) gives the largest-residual bin about `6.8` "
-        "times the single `AnyL` budget (`744.8`) without per-item bounds or seed thresholds."
+        "Assigning five ascending budgets $L_1 < \\dots < L_5$ ([72, 191, 411, 893, 5029] on "
+        "unfiltered CLIP at $\\alpha = 0.05$) gives the largest-residual bin about 6.8 "
+        "times the single `AnyL` budget (744.8) without per-item bounds or seed thresholds."
     )
     add(
         q_disc_bins,
@@ -1149,11 +1149,11 @@ def build_check_entries() -> list[NumberCheckEntry]:
 
     q_lim_enq = (
         "Two logged measurements caution against expecting speedups in standard PyTorch batching: "
-        "`CSRP`'s `batch8_max_mean` and `batch32_max_mean` exceed `PCA-TopL-CRC-AnyL` in all `18` "
+        "`CSRP`'s `batch8_max_mean` and `batch32_max_mean` exceed `PCA-TopL-CRC-AnyL` in all 18 "
         "real settings, meaning padded tensor gathers would read more vectors per batch unless "
         "replaced by custom ragged kernels; and in `exp00_baseline_locked.json`, host kernel-enqueue "
-        "time consumes at least `88.24%` of GPU $B = 1$ runtime (excluded from rankings) and at "
-        "least `99.85%` of filtered GPU $B = 8$ `PCA-TopL` runtime."
+        "time consumes at least 88.24% of GPU $B = 1$ runtime (excluded from rankings) and at "
+        "least 99.85% of filtered GPU $B = 8$ `PCA-TopL` runtime."
     )
     add(
         q_lim_enq,
@@ -1190,28 +1190,28 @@ def build_check_entries() -> list[NumberCheckEntry]:
     )
 
     q_lim_inv = (
-        "Even at locked `1,980 / 8,001 MHz` clocks, `2` of `944` baseline records stayed above `20%` "
-        "relative IQR after retries, and `4` of `80` rankable GPU `PCA-TopL` pairs ($B \\in \\{8, 32\\}$) "
-        "ran faster at `0.99` than `0.95` beyond combined pass IQR despite larger $L$."
+        "Even at locked 1,980 / 8,001 MHz clocks, 2 of 944 baseline records stayed above 20% "
+        "relative IQR after retries, and 4 of 80 rankable GPU `PCA-TopL` pairs ($B \\in \\{8, 32\\}$) "
+        "ran faster at 0.99 than 0.95 beyond combined pass IQR despite larger $L$."
     )
     add(
         q_lim_inv,
         "tables/exp00_baseline_locked_summary.json",
         "Count of rankable GPU B in {8,32} PCA-TopL pairs faster at 0.99 than 0.95 beyond combined pass IQR",
         4,
-        "`4` of `80`",
+        "4 of 80",
         lambda b: int(b["tables/exp00_baseline_locked_summary.json"]["pca_monotonicity_audit"]["gpu_b8_b32_beyond_noise_inversions"]),
-        lambda v: f"`{int(v)}` of `80`",
+        lambda v: f"{int(v)} of 80",
         0.0,
     )
 
     # --- Claims corrected in review ---
     q_eta_more = (
-        "and `4/6` vs. `EtaBin` (`+22.1%` to `+180.0%`)"
+        "and 4/6 vs. `EtaBin` (+22.1% to +180.0%)"
     )
     unfiltered = (1.0,)
     for label, expected, token, fn, fmt, tol in (
-        ("count", 4, "`4/6`", lambda v: len(v), lambda v: f"`{int(v)}/6`", 0.0),
+        ("count", 4, "4/6", lambda v: len(v), lambda v: f"{int(v)}/6", 0.0),
         ("minimum increase (%)", 22.1, "+22.1%", min, lambda v: f"{float(v):+.1f}%", 0.05),
         ("maximum increase (%)", 180.0, "+180.0%", max, lambda v: f"{float(v):+.1f}%", 0.05),
     ):
@@ -1230,12 +1230,12 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "raw/exp01b_baselines.json",
         "Mean top-bin EtaBin budget over mean AnyL budget, unfiltered CLIP at alpha=0.05",
         6.75,
-        "`6.8`",
+        "6.8",
         lambda b: float(
             np.mean([r["eta_bin_tuned_L"][-1] for r in b["_idx_exp01b"][("clip_vitl14_768d", 1.0, 0.05, "PCA-TopL-EtaBin")]])
             / np.mean([r["cand_mean"] for r in b["_idx_exp01b"][("clip_vitl14_768d", 1.0, 0.05, "PCA-TopL-CRC-AnyL")]])
         ),
-        lambda v: f"`{float(v):.1f}`",
+        lambda v: f"{float(v):.1f}",
         0.05,
     )
 
