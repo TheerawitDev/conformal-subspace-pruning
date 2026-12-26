@@ -25,6 +25,7 @@ from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
+import re
 import sys
 from typing import Any, Callable
 
@@ -591,7 +592,7 @@ def build_check_entries() -> list[NumberCheckEntry]:
     q_cs_slow = (
         "`CS-Exact` keeps `97.8%` of DBpedia (`97,815.0` vectors), `48.1%` of arXiv (`91,359.0`), "
         "and `19.9%` of CLIP (`35,835.2`), running `30.8x` to `155.4x` slower than `Exact-FP16` "
-        "(`174.4–186.0` $\\mu$s/q at $B = 8$; `51.0–53.1` $\\mu$s/q at $B = 32$, with `0.9924–0.9980` "
+        "(`174.4–186.0` µs/q at $B = 8$; `51.0–53.1` µs/q at $B = 32$, with `0.9924–0.9980` "
         "mean recall)."
     )
     add(
@@ -661,7 +662,7 @@ def build_check_entries() -> list[NumberCheckEntry]:
         "Under predicate filters ($\\sigma \\in \\{0.10, 0.02\\}$ at GPU $B = 8$), active sets shrink and "
         "`PCA-TopL@0.99` is faster than `Exact-FP16` in every setting by `1.19x` (`1.1857x`, arXiv "
         "$\\sigma = 0.02$) to `1.66x` (`1.6569x`, synthetic $\\sigma = 0.02$; `1.19x` to `1.28x` on real "
-        "data, remaining faster on the 4 clean DBpedia $\\sigma = 0.10$ seeds `[-60.4, -19.3]` $\\mu$s/q)."
+        "data, remaining faster on the 4 clean DBpedia $\\sigma = 0.10$ seeds `[-60.4, -19.3]` µs/q)."
     )
     add(
         q_filt_speedup,
@@ -1241,6 +1242,11 @@ def build_check_entries() -> list[NumberCheckEntry]:
     return entries
 
 
+def load_report_text(report_path: Path) -> str:
+    """Read the report with GitHub inline math ($`x`$) rewritten as $x$, the form used in the quotes."""
+    return re.sub(r"\$`([^`\n]+)`\$", r"$\1$", report_path.read_text(encoding="utf-8"))
+
+
 def verify_report_numbers(
     report_path: Path = DEFAULT_REPORT_PATH,
     results_dir: Path = DEFAULT_RESULTS_DIR,
@@ -1253,7 +1259,7 @@ def verify_report_numbers(
     if not report_path.exists():
         return False, [f"Missing report file: {report_path}"], 0
 
-    report_text = report_path.read_text(encoding="utf-8")
+    report_text = load_report_text(report_path)
     bundle = load_results_bundle(results_dir)
     check_list = entries if entries is not None else build_check_entries()
 

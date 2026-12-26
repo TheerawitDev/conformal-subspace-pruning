@@ -28,6 +28,7 @@ from scripts.check_report_numbers import (  # noqa: E402
     DEFAULT_RESULTS_DIR,
     NumberCheckEntry,
     build_check_entries,
+    load_report_text,
     main as check_numbers_main,
     verify_report_numbers,
 )
@@ -89,7 +90,7 @@ def test_check_report_numbers_passes_on_real_report() -> None:
 def test_check_report_numbers_detects_missing_quoted_sentence(tmp_path: Path) -> None:
     entries = build_check_entries()
     target_quote = entries[0].quoted_sentence
-    original_text = DEFAULT_REPORT_PATH.read_text(encoding="utf-8")
+    original_text = load_report_text(DEFAULT_REPORT_PATH)
     assert target_quote in original_text
 
     damaged_report = tmp_path / "report_missing_quote.md"
@@ -103,7 +104,7 @@ def test_check_report_numbers_detects_missing_quoted_sentence(tmp_path: Path) ->
 
 def test_check_report_numbers_detects_mutated_number_and_calculation_mismatch(tmp_path: Path) -> None:
     # 1. Mutate a number directly inside the report text -> quoted sentence no longer matches report
-    original_text = DEFAULT_REPORT_PATH.read_text(encoding="utf-8")
+    original_text = load_report_text(DEFAULT_REPORT_PATH)
     mutated_report = tmp_path / "report_mutated_num.md"
     assert "`42.5%`" in original_text
     mutated_text = original_text.replace("`42.5%`", "`49.5%`", 1)
