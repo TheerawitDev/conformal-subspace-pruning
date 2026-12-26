@@ -4,9 +4,9 @@ Research code for a study of calibrated candidate pruning in exact-scan and
 predicate-filtered maximum inner product search (MIPS) on a single GPU.
 
 > **Status (December 2026): work in progress.** The baseline suite and its tests
-> are implemented. The proposed method (CSRP) is not implemented yet, and no
-> benchmark results have been released. Statements about CSRP below describe the
-> design and the hypotheses under test, not findings.
+> are implemented and measured (see [Baseline results](#baseline-results)). The
+> proposed method (CSRP) is not implemented yet. Statements about CSRP below
+> describe the design and the hypotheses under test, not findings.
 
 ## Problem
 
@@ -94,14 +94,23 @@ are evaluated on the GPU only.
 - **Index.** The PCA basis has rank 64 and is fitted on database vectors only.
 - **Workloads.** Unfiltered GPU search uses batch sizes 1, 8 and 32. Filtered
   search uses random range predicates with selectivities 0.10 and 0.02 at batch
-  size 8. A smaller CPU comparison uses three seeds and reuses the index and
-  candidate budgets fitted on the GPU.
+  size 8. A smaller CPU comparison uses three seeds and fits its index and
+  candidate budgets on the CPU.
 - **Metrics.** Recall@10, complete-set rate, recall on the decile of queries with
   the largest residual norm, candidate count, latency and peak GPU memory.
-- **Timing.** GPU work is synchronized around each timed pass. Latency is the
-  median over timed passes on a subset of the test queries, using the full
-  candidate-gathering path. Recall and candidate counts are computed in a
-  separate untimed pass.
+- **Timing.** Every method in a comparison is timed on the same queries. On the
+  GPU, each pass covers 512, 1,024 and 2,048 queries at batch sizes 1, 8 and 32
+  (the last repeats 1,024 queries twice). On the CPU, it covers 64 and 256
+  queries at batch sizes 1 and 32. Method order is randomized with a logged seed,
+  and every pass time is saved. Stage times come from separate profiling runs.
+- **Clocks.** The GPU is locked at 1,980 MHz (core) and 8,001 MHz (memory), and the
+  Python thread is pinned to one CPU core for every method. Clocks, temperature,
+  power and performance state are sampled between timed passes, not during them.
+- **Unstable runs.** A run is flagged if its clocks fall below the reference or if
+  the interquartile range of its pass times exceeds 20% of the median. Flagged
+  runs are repeated up to twice, and every attempt is kept.
+- **Statistics.** Methods are compared with 95% paired t intervals across seeds
+  (five on the GPU, three on the CPU).
 
 All settings are in
 [`experiments/configs/exp00_baseline.yaml`](experiments/configs/exp00_baseline.yaml).
@@ -126,16 +135,89 @@ Run the tests from the repository root:
 python -m pytest experiments/tests -q
 ```
 
-Run the full baseline suite:
+Lock the GPU clocks from an Administrator shell. The values below are for the
+RTX 4070 Laptop GPU and do not survive a restart:
 
 ```powershell
-python experiments/exp00_baseline.py
+nvidia-smi -lgc 1980,1980
+nvidia-smi -lmc 8001,8001
 ```
 
-Add `--skip-cpu` to omit the CPU comparison. The first run downloads the
-embedding shards and caches processed arrays in `experiments/.data_cache/`;
-the cache occupies about 2.6 GB. Per-seed records, aggregates, configuration
-hashes and environment details are written to `results/raw/`.
+Run the full baseline suite under a new output name, so that the published
+records are not overwritten, and build its tables:
+
+```powershell
+python experiments/exp00_baseline.py --output-tag my_baseline
+python scripts/build_tables.py --stem my_baseline
+```
+
+The first run downloads the embedding shards and caches processed arrays in
+`experiments/.data_cache/`; the cache occupies about 2.6 GB. Results are saved
+only when the command finishes. For long runs, use `--datasets` to run one
+dataset at a time. Add `--skip-cpu` to omit the CPU comparison.
+
+Restore the default clocks afterwards:
+
+```powershell
+nvidia-smi -rgc
+nvidia-smi -rmc
+```
+
+## Baseline results
+
+- [Summary tables and paired comparisons](results/tables/exp00_baseline_locked_tables.md)
+- [Raw records](results/raw/exp00_baseline_locked.json) and
+  [all timing attempts](results/raw/exp00_baseline_locked_attempts.csv)
+- [Float32 rounding cases](results/raw/exp00_baseline_locked_fp32_forensics.json)
+
+Unfiltered GPU latency in microseconds per query, averaged over five seeds:
+
+| Batch | Dataset | Exact-FP32 | Exact-FP16 | INT8-TC-Refine@0.99 | PCA-TopL@0.95 | PCA-TopL@0.99 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 8 | DBpedia | 369.9 | 186.0 | 167.0 | 95.7 | 236.7 |
+| 8 | arXiv | 350.8 | 184.5 | 165.4 | 96.6 | 297.0 |
+| 8 | CLIP | 327.5 | 174.4 | 161.3 | 105.0 | 294.2 |
+| 8 | Synthetic | 472.9 | 240.3 | 187.1 | 109.6 | 110.3 |
+| 32 | DBpedia | 101.9 | 51.7 | 44.1 | 74.9 | 209.5 |
+| 32 | arXiv | 99.1 | 53.1 | 57.2 | 56.3 | 254.8 |
+| 32 | CLIP | 92.7 | 51.0 | 52.3 | 45.5 | 256.3 |
+| 32 | Synthetic | 126.7 | 67.3 | 68.0 | 27.7 | 25.9 |
+
+- **Recall target 0.95, batch size 8.** `PCA-TopL` is faster than `Exact-FP16` on
+  all four datasets. On the three real datasets, however, its recall on the decile
+  of queries with the largest residual norm is only 0.79 to 0.90.
+- **Recall target 0.99, real datasets.** Without a filter, `PCA-TopL` is not faster
+  than `Exact-FP16`. At batch size 8 it is slower on arXiv and CLIP and
+  inconclusive on DBpedia. At batch size 32 it is slower on all three.
+- **Recall target 0.99, filtered search.** At batch size 8, `PCA-TopL` is 1.19 to
+  1.66 times as fast as `Exact-FP16`, averaged over seeds for each dataset and
+  selectivity.
+
+### Limits of these measurements
+
+- **Dispatch overhead.** At least 88% of the measured time at batch size 1 passes
+  before the last GPU command has been submitted, so batch size 1 is not used to
+  rank methods. The share is above 99% for `PCA-TopL` in filtered search at batch
+  size 8. Those latencies describe this PyTorch and Windows setup, not the GPU work
+  alone.
+- **Remaining noise.** Two of 944 records were still unstable after the repeats, and
+  comparisons that use them are listed separately. In 4 of 80 GPU pairs at batch
+  sizes 8 and 32, `PCA-TopL` was faster at the 0.99 target than at 0.95 by more than
+  the pass-to-pass noise, despite scoring more candidates.
+- **Multiple comparisons.** The conclusions in the tables use unadjusted 95%
+  intervals. Holm-adjusted p-values are listed beside them.
+- **Recall source.** Recall and candidate budgets come from an
+  [earlier run](results/raw/exp00_baseline.json) on the same splits. They were
+  checked again during timing for GPU batch sizes 8 and 32. The latencies in that
+  earlier run, and in [its tables](results/tables/exp00_baseline_tables.md), were
+  measured with varying clocks and are superseded.
+- **One machine.** Results come from one laptop GPU with locked clocks and may
+  differ at default clocks or on other hardware.
+
+The timing was run one dataset at a time and merged with
+`scripts/merge_exp00_locked.py`. The four input files and the pilot run are on the
+[`results/exp00-locked-shards`](https://github.com/TheerawitDev/conformal-subspace-pruning/tree/results/exp00-locked-shards)
+branch.
 
 ## Repository structure
 
@@ -151,14 +233,14 @@ results/              Generated logs, tables and figures
 scripts/              Statistics, reporting and prose-checking utilities
 ```
 
-The table and figure builders in `scripts/` are placeholders until benchmark
-logs are available.
+The figure builder in `scripts/` is a placeholder.
 
 ## Roadmap
 
 - [x] Dataset pipeline with disjoint splits
 - [x] Baseline implementations and unit tests
-- [ ] Baseline benchmark results
+- [x] Baseline recall results
+- [x] Baseline latency results with controlled GPU clocks
 - [ ] CSRP implementation and calibration
 - [ ] Component ablations
 - [ ] Distribution-shift and failure analysis

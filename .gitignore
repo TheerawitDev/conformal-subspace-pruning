@@ -21,3 +21,10 @@ manuscript/reviewer2_audit.md
 .env.*
 .vscode/
 .idea/
+
+# Per-dataset inputs and pilot runs (archived on results/exp00-locked-shards)
+results/raw/exp00_baseline_locked_*_*d.csv
+results/raw/exp00_baseline_locked_*_*d.json
+results/raw/exp00_baseline_locked_*_*d_attempts.csv
+results/raw/exp00_baseline_locked_*_*d_fp32_forensics.json
+results/*/exp00_baseline_pilot_*

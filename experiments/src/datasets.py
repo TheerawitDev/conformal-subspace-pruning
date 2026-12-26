@@ -94,19 +94,34 @@ def _compute_spectral_summary(pool: np.ndarray, rank_r: int = 64, max_rows: int 
     rng = np.random.default_rng(0)
     n_sub = min(max_rows, pool.shape[0])
     sub = pool[rng.choice(pool.shape[0], size=n_sub, replace=False)].astype(np.float64)
-    # Compute eigenvalues of Gram matrix sub^T sub [d, d] in O(n_sub * d^2) instead of full [n_sub, d] SVD
+    # Uncentered second-moment spectrum
     gram = sub.T @ sub
     s2 = np.maximum(0.0, np.linalg.eigvalsh(gram)[::-1])
     total_energy = float(np.sum(s2))
     eff_rank = float((total_energy ** 2) / np.sum(s2 ** 2)) if total_energy > 0 else 0.0
     r_clamped = min(rank_r, s2.size)
     top_r_energy = float(np.sum(s2[:r_clamped]) / total_energy) if total_energy > 0 else 0.0
+
+    # Exact mean-vector energy fraction ||mu||_2^2 / E[||x||_2^2] over full pool + centered covariance spectrum
+    pool64_mu = pool.astype(np.float64).mean(axis=0)
     norms = np.linalg.norm(pool, axis=1)
+    mean_sq_norm = float(np.mean(norms.astype(np.float64) ** 2))
+    mean_vec_energy_ratio = float(np.sum(pool64_mu ** 2) / mean_sq_norm) if mean_sq_norm > 0 else 0.0
+
+    sub_centered = sub - sub.mean(axis=0, keepdims=True)
+    s2_c = np.maximum(0.0, np.linalg.eigvalsh(sub_centered.T @ sub_centered)[::-1])
+    tot_c = float(np.sum(s2_c))
+    eff_rank_c = float((tot_c ** 2) / np.sum(s2_c ** 2)) if tot_c > 0 else 0.0
+    top_r_energy_c = float(np.sum(s2_c[:r_clamped]) / tot_c) if tot_c > 0 else 0.0
+
     return {
         "pool_rows": int(pool.shape[0]),
         "dim": int(pool.shape[1]),
         "effective_rank": round(eff_rank, 3),
         f"top_{rank_r}_energy_ratio": round(top_r_energy, 5),
+        "mean_vector_energy_ratio": round(mean_vec_energy_ratio, 5),
+        "effective_rank_centered": round(eff_rank_c, 3),
+        f"top_{rank_r}_energy_ratio_centered": round(top_r_energy_c, 5),
         "norm_mean": round(float(np.mean(norms)), 5),
         "norm_sd": round(float(np.std(norms)), 5),
     }
@@ -121,6 +136,9 @@ def ensure_master_pool(name: str, cfg: dict[str, Any], rank_r: int = 64) -> tupl
     if npy_cache.exists() and meta_cache.exists():
         pool = np.load(npy_cache, mmap_mode=None)
         meta = json.loads(meta_cache.read_text(encoding="utf-8"))
+        if "mean_vector_energy_ratio" not in meta:
+            meta.update(_compute_spectral_summary(pool, rank_r=rank_r))
+            meta_cache.write_text(json.dumps(meta, indent=2), encoding="utf-8")
         return pool, meta
 
     kind = cfg["kind"]
