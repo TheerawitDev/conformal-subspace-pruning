@@ -300,7 +300,7 @@ intervals. The remaining settings are inconclusive.
 
 | CSRP compared with | `PCA-TopL-CRC-AnyL` | `PCA-TopL-EtaBin` | `Constant-margin` |
 | --- | ---: | ---: | ---: |
-| Recall, largest-$\eta_q$ decile: higher / lower | 18 / 0 | 5 / 0 | 18 / 0 |
+| Recall, largest-residual decile: higher / lower | 18 / 0 | 5 / 0 | 18 / 0 |
 | Recall, smallest-gap decile: higher / lower | 2 / 1 | 0 / 3 | 0 / 3 |
 | Complete-set rate: higher / lower | 0 / 7 | 0 / 13 | 0 / 6 |
 | Mean candidates: fewer / more | 8 / 6 | 12 / 5 | 11 / 0 |
